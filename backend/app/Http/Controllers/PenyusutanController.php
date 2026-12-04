@@ -67,6 +67,12 @@ class PenyusutanController extends Controller
             ]
         );
 
+        // Sinkronkan nilai_buku pada master barang dengan penyusutan tahun terbaru
+        $latestPenyusutan = Penyusutan::where('item_id', $item->id)->orderBy('tahun', 'desc')->first();
+        if ($latestPenyusutan) {
+            $item->update(['nilai_buku' => $latestPenyusutan->nilaiBukuAkhir]);
+        }
+
         $penyusutan->load('item.kategoriItem');
 
         return response()->json($penyusutan, 201);

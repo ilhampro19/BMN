@@ -15,10 +15,26 @@ class MutasiLokasi extends Model
         'tanggal_mutasi',
         'penanggung_jawab',
         'keterangan',
+        'foto_fisik',
         'status_approval',
         'catatan_approval',
         'approved_by',
     ];
+
+    protected $appends = ['foto_fisik_url'];
+
+    public function getFotoFisikUrlAttribute(): ?string
+    {
+        if (! $this->foto_fisik) {
+            return null;
+        }
+
+        if (str_starts_with($this->foto_fisik, 'http://') || str_starts_with($this->foto_fisik, 'https://') || str_starts_with($this->foto_fisik, 'data:')) {
+            return $this->foto_fisik;
+        }
+
+        return asset('storage/'.$this->foto_fisik);
+    }
 
     public function toArray()
     {

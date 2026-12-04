@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   Wrench,
   Plus,
@@ -86,11 +87,11 @@ function getUnitDetails(unitName = '') {
     }
   }
   return {
-    code: 'Insp III',
-    jabatan: 'Inspektur III',
-    nama: 'Dr. Drs. Andi Muhammad Yusuf, M.Si',
+    code: 'Set.Itjen',
+    jabatan: 'Sekretaris Inspektorat Jenderal',
+    nama: 'Dr. Ir. Bachril Bakri, M.App.Sc',
     pangkat: 'Pembina Utama Madya (IV/d)',
-    nip: '197306091993111002',
+    nip: '19661122 199303 1 001',
   }
 }
 
@@ -159,6 +160,8 @@ function PengajuanServis() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('semua')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   // Modal State
   const [showModal, setShowModal] = useState(false)
@@ -191,8 +194,8 @@ function PengajuanServis() {
     try {
       setLoading(true)
       const [servisRes, itemRes] = await Promise.all([
-        axios.get(SERVIS_API),
-        axios.get(ITEM_API),
+        api.get(SERVIS_API),
+        api.get(ITEM_API),
       ])
       setServisList(servisRes.data)
       setItemList(itemRes.data)
@@ -265,7 +268,7 @@ function PengajuanServis() {
     }
 
     try {
-      await axios.post(SERVIS_API, payload)
+      await api.post(SERVIS_API, payload)
       await fetchAll()
       setShowModal(false)
       showToast.success('Usulan Servis Dikirim', 'Pengajuan perbaikan BMN sedang menunggu verifikasi Operator.')
@@ -297,7 +300,7 @@ function PengajuanServis() {
     const catataRenovasi = Number(selesaiForm.biaya_aktual) > 0
 
     try {
-      await axios.post(`${SERVIS_API}/${id}/selesai`, {
+      await api.post(`${SERVIS_API}/${id}/selesai`, {
         catat_ke_renovasi: catataRenovasi,
         biaya_aktual: selesaiForm.biaya_aktual ? Number(selesaiForm.biaya_aktual) : null,
         kapitalisasi: selesaiForm.kapitalisasi,
@@ -417,25 +420,42 @@ function PengajuanServis() {
   return (
     <Layout>
       <div className={printNotaDinas ? "print:hidden" : ""}>
-        {/* BREADCRUMB */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        {/* HEADER */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-ink flex items-center gap-2">
-              <Wrench className="text-navy" size={26} />
-            Pengajuan Servis & Pemeliharaan Aset
-          </h1>
-          <p className="text-sm text-ink/50 mt-1">
-            Layanan pengusulan perbaikan barang inventaris oleh Staf dengan verifikasi Operator TU dan persetujuan Pimpinan
-          </p>
-        </div>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-navy/10 text-navy uppercase tracking-wider">
+                Layanan Pemeliharaan
+              </span>
+              <span className="text-xs text-ink/40 font-mono-ledger">
+                Itjen Kemendagri
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-ink flex items-center gap-2.5 mt-1 tracking-tight">
+              <div className="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center shrink-0">
+                <Wrench size={22} />
+              </div>
+              <span>Pengajuan Servis &amp; Pemeliharaan Aset</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-ink/60 mt-1 max-w-2xl leading-relaxed">
+              Layanan pengusulan perbaikan barang inventaris kantor &amp; armada kendaraan dinas operasional dengan verifikasi Operator TU dan persetujuan Pimpinan.
+            </p>
+          </div>
 
-        <Button
-          onClick={openModal}
-          className="bg-navy hover:bg-navy-light text-white flex items-center gap-2 shadow-sm shrink-0"
-        >
-          <Plus size={16} /> Ajukan Servis Barang Baru
-        </Button>
-      </div>
+          {isStaf ? (
+            <Button
+              onClick={openModal}
+              className="bg-navy hover:bg-navy-light text-white flex items-center gap-2 shadow-xs py-2.5 px-4 rounded-xl cursor-pointer font-bold text-xs shrink-0 self-start lg:self-auto"
+            >
+              <Plus size={16} /> Ajukan Servis Baru
+            </Button>
+          ) : (
+            <div className="inline-flex items-center gap-2 text-xs text-slate-600 bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl shrink-0 self-start lg:self-auto">
+              <Info size={14} className="text-navy shrink-0" />
+              <span>Pengajuan servis (rutin &amp; perbaikan) diajukan oleh <strong>Staf</strong></span>
+            </div>
+          )}
+        </div>
 
       {/* STAT CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -579,166 +599,250 @@ function PengajuanServis() {
           </div>
         </div>
 
-        {/* LIST PENGAJUAN */}
-        <div className="divide-y divide-black/5">
-          {loading ? (
-            <div className="p-8 text-center text-xs text-ink/40">Memuat data pengajuan servis...</div>
-          ) : filteredList.length === 0 ? (
-            <div className="p-10 text-center text-xs text-ink/40">
-              Tidak ada pengajuan servis yang cocok dengan kriteria filter.
-            </div>
-          ) : (
-            filteredList.map((item) => {
-              const isKendaraan = Boolean(item.item?.nomor_polisi || item.item?.kategori_item?.kodeKategori === 'KAT-KND')
-              const namaBarang = item.item?.itemName || item.nama_barang_custom || 'Barang Inventaris'
-              const kodeBarang = item.item?.itemCode ? `${item.item.itemCode} • NUP: ${item.item.nup || '0001'}` : 'Non-Katalog BMN'
-
-              return (
-                <div
-                  key={item.id || item._id}
-                  className="p-5 hover:bg-gray-50/60 transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-ink">{namaBarang}</span>
-                      {isKendaraan && (
-                        <span className="text-[10px] font-mono font-bold bg-navy text-white px-2 py-0.5 rounded shadow-xs flex items-center gap-1">
-                          <Car size={11} /> {item.item.nomor_polisi || 'Plat Dinas'}
-                        </span>
-                      )}
-                      <span className="text-[11px] font-mono text-navy font-semibold px-2 py-0.5 rounded bg-navy/5">
-                        {kodeBarang}
-                      </span>
-                      {item.nomor_nota_dinas && (
-                        <span className="text-[10px] font-mono bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded font-semibold flex items-center gap-1">
-                          <FileText size={11} className="text-amber-600" /> ND: {item.nomor_nota_dinas}
-                        </span>
-                      )}
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-gray-100 text-ink/60 font-medium">
-                        {getCategoryLabel(item.kategori_servis)}
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-ink/70 flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <span className="flex items-center gap-1 font-medium">
-                        <User size={13} className="text-ink/40" /> {item.nama_pemohon} ({item.unit_kerja})
-                      </span>
-                      <span className="flex items-center gap-1 text-ink/60">
-                        <MapPin size={13} className="text-ink/40" /> {item.lokasi_barang || 'Lokasi Kerja'}
-                      </span>
-                      <span className="flex items-center gap-1 text-ink/60 font-mono-ledger">
-                        <Calendar size={13} className="text-ink/40" /> {item.tanggal_pengajuan}
-                      </span>
-                      {item.estimasi_biaya && (
-                        <span className="text-emerald-700 font-semibold">
-                          Est: {formatRupiah(item.estimasi_biaya)}
-                        </span>
+        {/* TABLE PENGAJUAN SERVIS SEPERTI BAST */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="bg-gray-50/80 text-ink/60 border-b border-black/10 uppercase tracking-wider font-semibold">
+                <th className="p-4">Barang BMN</th>
+                <th className="p-4">Pemohon / Unit Kerja</th>
+                <th className="p-4">No. Nota Dinas &amp; Kerusakan</th>
+                <th className="p-4">Tanggal &amp; Biaya</th>
+                <th className="p-4">Status</th>
+                <th className="p-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/5">
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="text-center p-8 text-ink/40">
+                    Memuat data pengajuan servis...
+                  </td>
+                </tr>
+              ) : filteredList.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="p-8 sm:p-12 text-center">
+                    <div className="max-w-md mx-auto flex flex-col items-center">
+                      <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3 border border-slate-200">
+                        <Wrench size={26} />
+                      </div>
+                      <h4 className="text-sm font-bold text-slate-800">Tidak Ada Pengajuan Servis</h4>
+                      <p className="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">
+                        {search || filterStatus !== 'semua'
+                          ? 'Tidak ada pengajuan servis yang cocok dengan kata kunci atau filter saat ini.'
+                          : 'Belum ada usulan perbaikan atau servis aset yang diajukan oleh staf.'}
+                      </p>
+                      {isStaf && (
+                        <Button
+                          onClick={openModal}
+                          className="bg-navy hover:bg-navy-light text-white text-xs font-semibold py-2 px-4 rounded-xl shadow-xs cursor-pointer"
+                        >
+                          <Plus size={14} className="mr-1.5" /> Ajukan Servis Sekarang
+                        </Button>
                       )}
                     </div>
+                  </td>
+                </tr>
+              ) : (
+                paginateList(filteredList, currentPage, itemsPerPage).paginatedItems.map((item) => {
+                  const isKendaraan = Boolean(item.item?.nomor_polisi || item.item?.kategori_item?.kodeKategori === 'KAT-KND')
+                  const namaBarang = item.item?.itemName || item.nama_barang_custom || 'Barang Inventaris'
+                  const kodeBarang = item.item?.itemCode ? `${item.item.itemCode} • NUP: ${item.item.nup || '0001'}` : 'Non-Katalog BMN'
 
-                    <p className="text-xs text-ink/60 italic bg-paper/60 p-2 rounded border border-black/5 mt-1">
-                      "{item.deskripsi_kerusakan}"
-                    </p>
+                  return (
+                    <tr key={item.id || item._id} className="hover:bg-gray-50/60 transition-colors">
+                      {/* 1. BARANG BMN */}
+                      <td className="p-4">
+                        <div>
+                          <div className="font-semibold text-ink text-sm flex items-center gap-1.5">
+                            {isKendaraan ? <Car size={15} className="text-navy shrink-0" /> : <Laptop size={14} className="text-navy shrink-0" />}
+                            <span>{namaBarang}</span>
+                          </div>
+                          <div className="font-mono text-[11px] text-navy font-medium mt-0.5">
+                            {kodeBarang}
+                          </div>
+                          {isKendaraan && item.item?.nomor_polisi ? (
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="font-mono text-xs font-bold text-navy bg-navy/10 px-2 py-0.5 rounded">
+                                {item.item.nomor_polisi}
+                              </span>
+                              {item.item.nomor_rangka && (
+                                <span className="text-[10px] text-ink/50 font-mono">
+                                  Rangka: {item.item.nomor_rangka}
+                                </span>
+                              )}
+                            </div>
+                          ) : item.item?.nomor_seri ? (
+                            <div className="text-[10px] text-ink/50 font-mono mt-0.5">
+                              SN: {item.item.nomor_seri}
+                            </div>
+                          ) : null}
+                          <div className="text-[10px] text-ink/40 mt-0.5">
+                            Kategori: {getCategoryLabel(item.kategori_servis)}
+                          </div>
+                        </div>
+                      </td>
 
-                    {/* STATUS TRACKER BAR */}
-                    <div className="pt-2 flex items-center gap-2 text-[11px]">
-                      {getStatusBadge(item.status)}
-                      {item.catatan_operator && (
-                        <span className="text-ink/50 text-[10px] truncate max-w-xs">
-                          • Catatan Operator: {item.catatan_operator}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                      {/* 2. PEMOHON / UNIT KERJA */}
+                      <td className="p-4">
+                        <div className="font-semibold text-ink">{item.nama_pemohon}</div>
+                        <div className="text-[11px] text-ink/60 font-mono">NIP: {item.nip_pemohon || '-'}</div>
+                        <div className="text-[10px] text-ink/50 mt-0.5">{item.unit_kerja || '-'}</div>
+                        {item.lokasi_barang && (
+                          <div className="text-[10px] text-ink/40 flex items-center gap-1 mt-0.5">
+                            <MapPin size={10} className="shrink-0" /> {item.lokasi_barang}
+                          </div>
+                        )}
+                      </td>
 
-                  {/* ACTION BUTTON */}
-                  <div className="shrink-0 flex items-center gap-2">
-                    {(isOperator || isAdmin) && item.status === 'disetujui_pimpinan' && (
-                      <Button
-                        size="sm"
-                        onClick={() => handleSelesaiServis(item)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs flex items-center gap-1.5 shadow-sm font-semibold"
-                        title="Tandai perbaikan selesai dan barang siap digunakan kembali"
-                      >
-                        <CheckCircle2 size={13} /> Selesaikan Servis
-                      </Button>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedDetail(item)}
-                      className="text-xs flex items-center gap-1.5"
-                    >
-                      <Info size={13} /> Detail
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openPrintNotaDinas(item)}
-                      className="text-xs flex items-center gap-1.5 border-navy/30 text-navy hover:bg-navy/5 font-medium"
-                      title="Cetak Dokumen Fisik Nota Dinas Resmi"
-                    >
-                      <Printer size={13} /> Cetak Nota Dinas
-                    </Button>
-                  </div>
-                </div>
-              )
-            })
-          )}
+                      {/* 3. NO. NOTA DINAS & KERUSAKAN */}
+                      <td className="p-4">
+                        <div className="font-semibold text-navy font-mono text-[11px] flex items-center gap-1">
+                          {item.nomor_nota_dinas ? (
+                            <>
+                              <FileText size={12} className="text-amber-600 shrink-0" />
+                              <span>{item.nomor_nota_dinas}</span>
+                            </>
+                          ) : (
+                            <span className="text-ink/40 italic font-sans font-normal text-[11px]">Tanpa No. ND</span>
+                          )}
+                        </div>
+                        <div className="text-xs text-ink/70 font-medium mt-1 line-clamp-2 max-w-xs" title={item.deskripsi_kerusakan}>
+                          {item.deskripsi_kerusakan}
+                        </div>
+                      </td>
+
+                      {/* 4. TANGGAL & BIAYA */}
+                      <td className="p-4 font-mono-ledger">
+                        <div className="text-xs text-ink">
+                          {item.tanggal_pengajuan
+                            ? new Date(item.tanggal_pengajuan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+                            : '-'}
+                        </div>
+                        {item.estimasi_biaya ? (
+                          <div className="text-xs font-semibold text-emerald-700 mt-0.5">
+                            Est: {formatRupiah(item.estimasi_biaya)}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-ink/40 mt-0.5">Est: -</div>
+                        )}
+                      </td>
+
+                      {/* 5. STATUS */}
+                      <td className="p-4">
+                        <div>
+                          {getStatusBadge(item.status)}
+                          {item.catatan_operator && (
+                            <div className="text-[10px] text-ink/50 mt-1 max-w-[200px] truncate" title={item.catatan_operator}>
+                              OP: {item.catatan_operator}
+                            </div>
+                          )}
+                          {item.catatan_pimpinan && (
+                            <div className="text-[10px] text-ink/50 mt-0.5 max-w-[200px] truncate" title={item.catatan_pimpinan}>
+                              Pimp: {item.catatan_pimpinan}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 6. AKSI */}
+                      <td className="p-4 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-2">
+                          {(isOperator || isAdmin) && item.status === 'disetujui_pimpinan' && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleSelesaiServis(item)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs flex items-center gap-1.5 shadow-xs font-medium cursor-pointer"
+                              title="Tandai perbaikan selesai dan barang siap digunakan kembali"
+                            >
+                              <CheckCircle2 size={13} /> Selesai
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSelectedDetail(item)}
+                            className="text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          >
+                            <Info size={13} /> Detail
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openPrintNotaDinas(item)}
+                            className="text-xs flex items-center gap-1.5 border-navy/30 text-navy hover:bg-navy/5 font-medium cursor-pointer shadow-xs"
+                            title="Cetak Dokumen Fisik Nota Dinas Resmi"
+                          >
+                            <Printer size={13} /> Nota Dinas
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
         </div>
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredList.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          label="pengajuan servis"
+        />
       </div>
 
-      {/* MODAL FORM PENGAJUAN SERVIS BARU (GOOGLE ADVANCED SEARCH STYLE) */}
+      {/* MODAL FORM PENGAJUAN SERVIS BARU */}
       {showModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden my-auto">
             {/* MODAL HEADER */}
-            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
+            <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-navy/10 text-navy flex items-center justify-center font-bold">
-                  <Wrench size={18} />
+                <div className="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center font-bold">
+                  <Wrench size={20} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-800 text-base">Formulir Usulan Servis Aset BMN</h3>
-                  <p className="text-[11px] text-slate-500">Pencatatan kerusakan inventaris & kendaraan dinas untuk verifikasi Operator TU & Pimpinan</p>
+                  <h3 className="font-bold text-slate-900 text-base">Formulir Usulan Servis Aset BMN</h3>
+                  <p className="text-xs text-slate-500">Pencatatan kerusakan inventaris &amp; kendaraan dinas untuk verifikasi Operator TU &amp; Pimpinan</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
 
-            {/* MODAL BODY (HORIZONTAL FORM) */}
+            {/* MODAL BODY */}
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4 text-xs">
                 {errorMsg && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-600 flex items-center gap-2">
-                    <AlertCircle size={15} /> <span>{errorMsg}</span>
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600 flex items-center gap-2">
+                    <AlertCircle size={16} className="shrink-0" /> <span>{errorMsg}</span>
                   </div>
                 )}
 
-                {/* Pemohon & Unit Kerja */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Data Pemohon:
-                  </label>
-                  <div className="sm:col-span-8 flex items-center gap-2 text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                    <span className="font-semibold">{user?.name || 'Budi Santoso, S.Sos'}</span>
-                    <span className="text-slate-400">•</span>
-                    <span className="text-slate-600">{user?.unit_kerja || 'Sekretariat Itjen'}</span>
+                {/* Pemohon & Unit Kerja Bar */}
+                <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 text-xs">Pemohon:</span>
+                    <span className="font-bold text-slate-800">{user?.name || 'Staf Itjen Kemendagri'}</span>
                   </div>
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-navy/10 text-navy">
+                    {user?.unit_kerja || 'Sekretariat Itjen'}
+                  </span>
                 </div>
 
-                {/* Tipe Aset Selector (Barang Kantor vs Kendaraan Dinas) */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Tipe Objek Perbaikan:
+                {/* Tipe Aset Selector */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Tipe Objek Perbaikan <span className="text-red-500">*</span>
                   </label>
-                  <div className="sm:col-span-8 flex items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
                     <button
                       type="button"
                       onClick={() => {
@@ -747,13 +851,13 @@ function PengajuanServis() {
                           setForm((prev) => ({ ...prev, kategori_servis: 'perbaikan_ringan' }))
                         }
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                         tipeAsetServis === 'barang'
                           ? 'bg-navy text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          : 'text-slate-600 hover:bg-slate-200/60'
                       }`}
                     >
-                      <Laptop size={13} /> Barang Kantor & TIK
+                      <Laptop size={14} /> <span>Barang Kantor &amp; TIK</span>
                     </button>
                     <button
                       type="button"
@@ -763,40 +867,41 @@ function PengajuanServis() {
                           setForm((prev) => ({ ...prev, kategori_servis: 'servis_berkala_oli' }))
                         }
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                         tipeAsetServis === 'kendaraan'
                           ? 'bg-navy text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          : 'text-slate-600 hover:bg-slate-200/60'
                       }`}
                     >
-                      <Car size={13} /> Kendaraan Dinas
+                      <Car size={14} /> <span>Kendaraan Dinas</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Pilihan Barang */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start pt-1">
-                  <div className="sm:col-span-4 sm:text-right pt-2">
-                    <label className="text-xs font-medium text-slate-700 block">
-                      Aset BMN yang Rusak <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <label className="text-[10px] text-navy cursor-pointer inline-flex items-center gap-1 font-medium mt-1">
-                      <input
-                        type="checkbox"
-                        checked={form.is_custom_item}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            is_custom_item: e.target.checked,
-                            item_id: '',
-                          })
-                        }
-                        className="rounded text-navy focus:ring-navy"
-                      />
-                      Item Non-Katalog
-                    </label>
-                  </div>
-                  <div className="sm:col-span-8">
+                {/* KARTU 1: OBJEK & KATEGORI PERBAIKAN */}
+                <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-slate-700">
+                        Aset BMN yang Rusak <span className="text-red-500">*</span>
+                      </label>
+                      <label className="text-[11px] text-navy cursor-pointer inline-flex items-center gap-1.5 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={form.is_custom_item}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              is_custom_item: e.target.checked,
+                              item_id: '',
+                            })
+                          }
+                          className="rounded text-navy focus:ring-navy"
+                        />
+                        Item Non-Katalog
+                      </label>
+                    </div>
+
                     {!form.is_custom_item ? (
                       <SearchableSelect
                         value={form.item_id}
@@ -830,6 +935,9 @@ function PengajuanServis() {
                             const isKnd = Boolean(
                               i.nomor_polisi || i.jenis_kendaraan || i.kategori_item?.kategoriItemCode === 'KAT-KND'
                             )
+                            const dipinjamStatuses = ['dipinjam', 'dipinjam_wasrik', 'dipinjam_kendaraan']
+                            if (dipinjamStatuses.includes(i.status_penggunaan)) return false
+                            if (i.status_penggunaan === 'dalam_perbaikan') return false
                             return tipeAsetServis === 'kendaraan' ? isKnd : !isKnd
                           })
                           .map((i) => ({
@@ -856,138 +964,121 @@ function PengajuanServis() {
                         value={form.nama_barang_custom}
                         onChange={(e) => setForm({ ...form, nama_barang_custom: e.target.value })}
                         required
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
+                        className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                       />
                     )}
                   </div>
-                </div>
 
-                {/* Kategori Perbaikan (Berbeda untuk Barang vs Kendaraan) */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Kategori Perbaikan <span className="text-red-500 font-bold">*</span>:
-                  </label>
-                  <div className="sm:col-span-8">
-                    <SearchableSelect
-                      value={form.kategori_servis}
-                      onChange={(val) => setForm({ ...form, kategori_servis: val })}
-                      options={tipeAsetServis === 'kendaraan' ? KATEGORI_SERVIS_KENDARAAN : KATEGORI_SERVIS_BARANG}
-                      placeholder={`Pilih kategori perbaikan ${tipeAsetServis === 'kendaraan' ? 'kendaraan dinas' : 'barang/TIK'}...`}
-                      required
-                    />
-                    <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500">
-                      <span className="font-semibold text-navy">
-                        {tipeAsetServis === 'kendaraan' ? '🚗 Kategori Kendaraan Dinas' : '💻 Kategori Barang / TIK'}
-                      </span>
-                      <span>— Pilihan kategori telah disesuaikan dengan jenis aset.</span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Kategori Perbaikan <span className="text-red-500">*</span>
+                      </label>
+                      <SearchableSelect
+                        value={form.kategori_servis}
+                        onChange={(val) => setForm({ ...form, kategori_servis: val })}
+                        options={tipeAsetServis === 'kendaraan' ? KATEGORI_SERVIS_KENDARAAN : KATEGORI_SERVIS_BARANG}
+                        placeholder={`Pilih kategori ${tipeAsetServis === 'kendaraan' ? 'kendaraan' : 'barang'}...`}
+                        required
+                      />
                     </div>
-                  </div>
-                </div>
 
-                {/* Nomor Nota Dinas */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Nomor Nota Dinas:
-                  </label>
-                  <div className="sm:col-span-8">
-                    <div className="flex items-center gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Lokasi Fisik Barang <span className="text-red-500">*</span>
+                      </label>
                       <Input
                         type="text"
-                        placeholder="Contoh: 700.1.2/3/Insp.III"
-                        value={form.nomor_nota_dinas}
-                        onChange={(e) => setForm({ ...form, nomor_nota_dinas: e.target.value })}
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono flex-1"
+                        placeholder="Contoh: Ruang Subbag Umum Lt. 2 / Pool Kendaraan"
+                        value={form.lokasi_barang}
+                        onChange={(e) => setForm({ ...form, lokasi_barang: e.target.value })}
+                        required
+                        className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                       />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setForm({ ...form, nomor_nota_dinas: handleGenerateND(user?.unit_kerja) })}
-                        className="text-[11px] h-9 px-2.5 shrink-0 border-slate-300 text-navy hover:bg-navy/5 flex items-center gap-1 font-medium"
-                        title="Generate ulang nomor Nota Dinas otomatis"
-                      >
-                        <RefreshCw size={12} /> Auto
-                      </Button>
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      Nomor di-generate otomatis (<span className="font-mono text-navy font-semibold">700.1.2/&#123;urut&#125;/&#123;unit&#125;</span>), tetap dapat diedit manual bila ada nomor agenda surat fisik tersendiri.
-                    </p>
                   </div>
                 </div>
 
-                {/* Lokasi Fisik */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Lokasi Fisik Barang <span className="text-red-500 font-bold">*</span>:
-                  </label>
-                  <div className="sm:col-span-8">
-                    <Input
-                      type="text"
-                      placeholder="Contoh: Ruang Subbag Umum Lt. 2"
-                      value={form.lokasi_barang}
-                      onChange={(e) => setForm({ ...form, lokasi_barang: e.target.value })}
-                      required
-                      className="text-xs h-9 border-slate-300 focus:border-navy"
-                    />
-                  </div>
-                </div>
+                {/* KARTU 2: ADMINISTRASI & DESKRIPSI KERUSAKAN */}
+                <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Nomor Nota Dinas
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="text"
+                          placeholder="Contoh: 700.1.2/3/Insp.III"
+                          value={form.nomor_nota_dinas}
+                          onChange={(e) => setForm({ ...form, nomor_nota_dinas: e.target.value })}
+                          className="text-xs h-9 border-slate-300 focus:border-navy font-mono flex-1 rounded-xl"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setForm({ ...form, nomor_nota_dinas: handleGenerateND(user?.unit_kerja) })}
+                          className="text-[11px] h-9 px-3 shrink-0 border-slate-300 text-navy hover:bg-navy/5 flex items-center gap-1 font-bold rounded-xl cursor-pointer"
+                          title="Generate ulang nomor Nota Dinas otomatis"
+                        >
+                          <RefreshCw size={12} /> Auto
+                        </Button>
+                      </div>
+                    </div>
 
-                {/* Deskripsi Kerusakan */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right pt-2">
-                    Deskripsi Kerusakan <span className="text-red-500 font-bold">*</span>:
-                  </label>
-                  <div className="sm:col-span-8">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Estimasi Biaya Awal (Rp)
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">Rp</span>
+                        <Input
+                          type="number"
+                          placeholder="0 (opsional)"
+                          value={form.estimasi_biaya}
+                          onChange={(e) => setForm({ ...form, estimasi_biaya: e.target.value })}
+                          className="text-xs h-9 pl-10 border-slate-300 focus:border-navy font-mono rounded-xl"
+                        />
+                      </div>
+                      {Number(form.estimasi_biaya) > 0 && (
+                        <p className="text-[11px] text-emerald-700 font-semibold font-mono mt-1">
+                          {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(form.estimasi_biaya))}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Deskripsi Kerusakan <span className="text-red-500">*</span>
+                    </label>
                     <textarea
                       rows={3}
                       placeholder="Jelaskan secara rinci gejala kerusakan atau kendala barang..."
                       value={form.deskripsi_kerusakan}
                       onChange={(e) => setForm({ ...form, deskripsi_kerusakan: e.target.value })}
                       required
-                      className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white outline-none focus:border-navy resize-none"
+                      className="w-full text-xs border border-slate-300 rounded-xl p-3 bg-white outline-none focus:border-navy resize-none shadow-2xs"
                     />
-                  </div>
-                </div>
-
-                {/* Estimasi Biaya Awal */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                    Estimasi Biaya Awal (Rp):
-                  </label>
-                  <div className="sm:col-span-8">
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-xs">Rp</span>
-                      <Input
-                        type="number"
-                        placeholder="Contoh: 1500000 (boleh dikosongkan)"
-                        value={form.estimasi_biaya}
-                        onChange={(e) => setForm({ ...form, estimasi_biaya: e.target.value })}
-                        className="text-xs h-9 pl-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Boleh dikosongkan jika belum tahu, Operator TU akan mengestimasi saat verifikasi.
-                    </p>
                   </div>
                 </div>
               </div>
 
               {/* MODAL FOOTER */}
-              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={() => setShowModal(false)}
-                  className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                 >
                   Batal
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting}
-                  size="sm"
-                  className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-lg shadow-sm flex items-center gap-1.5"
+                  className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-xl shadow-xs flex items-center gap-1.5 font-bold cursor-pointer"
                 >
                   {submitting ? 'Mengirimkan...' : 'Kirim Usulan Servis'}
                 </Button>
@@ -1389,8 +1480,13 @@ function PengajuanServis() {
                   placeholder="Kosongkan jika tidak ada biaya"
                   value={selesaiForm.biaya_aktual}
                   onChange={e => setSelesaiForm(f => ({ ...f, biaya_aktual: e.target.value }))}
-                  className="text-sm"
+                  className="text-sm font-mono"
                 />
+                {Number(selesaiForm.biaya_aktual) > 0 && (
+                  <p className="text-[11px] text-emerald-700 font-semibold font-mono mt-1">
+                    {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(selesaiForm.biaya_aktual))}
+                  </p>
+                )}
                 <p className="text-[11px] text-slate-400 mt-1">
                   Estimasi sebelumnya: {selesaiTarget.estimasi_biaya
                     ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(selesaiTarget.estimasi_biaya)

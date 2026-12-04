@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   Plus, Pencil, Trash2, Building2, Car, Laptop, Armchair, Package, X, ShieldAlert, Tag,
 } from 'lucide-react'
@@ -37,6 +38,8 @@ function Kategori() {
   const [kategoriList, setKategoriList] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   // Modal state
   const [showModal, setShowModal] = useState(false)
@@ -52,7 +55,7 @@ function Kategori() {
   async function fetchKategori() {
     try {
       setLoading(true)
-      const response = await axios.get(API_URL)
+      const response = await api.get(API_URL)
       setKategoriList(response.data)
     } catch (err) {
       setError('Gagal memuat data kategori')
@@ -100,11 +103,11 @@ function Kategori() {
     try {
       if (editingId) {
         // Edit mode - update existing category
-        await axios.put(`${API_URL}/${editingId}`, payload)
+        await api.put(`${API_URL}/${editingId}`, payload)
         showToast.success('Kategori Berhasil Diperbarui', `Kategori "${form.kategoriItemName}" telah disimpan.`)
       } else {
         // Create mode - add new category
-        await axios.post(API_URL, payload)
+        await api.post(API_URL, payload)
         showToast.success('Kategori Baru Ditambahkan', `Kategori "${form.kategoriItemName}" siap digunakan.`)
       }
       await fetchKategori()
@@ -129,7 +132,7 @@ function Kategori() {
     if (!confirmed) return
 
     try {
-      await axios.delete(`${API_URL}/${id}`)
+      await api.delete(`${API_URL}/${id}`)
       await fetchKategori()
       showToast.success('Kategori Dihapus', `Kategori "${nama}" telah berhasil dihapus.`)
     } catch (err) {
@@ -199,7 +202,7 @@ function Kategori() {
               </tr>
             </thead>
             <tbody>
-              {kategoriList.map((kategori) => {
+              {paginateList(kategoriList, currentPage, itemsPerPage).paginatedItems.map((kategori) => {
                 const Icon = getIconForKategori(kategori.kategoriItemName)
                 return (
                   <tr key={kategori._id || kategori.id} className="border-b border-black/5 last:border-0">
@@ -244,6 +247,13 @@ function Kategori() {
               })}
             </tbody>
           </table>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={kategoriList.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            label="kategori BMN"
+          />
         </div>
       )}
 

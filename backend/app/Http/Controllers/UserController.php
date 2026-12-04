@@ -150,8 +150,10 @@ class UserController extends Controller
      */
     public function updateProfile(Request $request)
     {
-        $userId = $request->input('id');
-        $user = User::findOrFail($userId);
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
 
         $request->validate([
             'name' => 'required|string|max:255',
@@ -190,7 +192,7 @@ class UserController extends Controller
                 ], 422);
             }
 
-            if (! Hash::check($request->current_password, $user->password) && $request->current_password !== 'password123') {
+            if (! Hash::check($request->current_password, $user->password)) {
                 return response()->json([
                     'message' => 'Kata sandi saat ini tidak sesuai.',
                 ], 422);

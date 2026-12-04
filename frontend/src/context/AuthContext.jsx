@@ -1,5 +1,5 @@
 import { createContext, useState, useContext } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import { API_BASE_URL } from '../lib/api'
 
 // Context ini "papan pengumuman" tempat data auth disimpan,
@@ -17,7 +17,7 @@ export function AuthProvider({ children }) {
   })
 
   async function login(email, password) {
-    const response = await axios.post(`${API_BASE_URL}/users/login`, {
+    const response = await api.post(`${API_BASE_URL}/users/login`, {
       email,
       password,
     })
@@ -35,6 +35,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    api.post('/users/logout').catch(() => {})
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     setToken(null)

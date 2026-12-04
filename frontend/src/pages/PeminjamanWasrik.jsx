@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   Plus,
   Printer,
@@ -20,9 +21,14 @@ import {
   UserCheck,
   XCircle,
   AlertCircle,
+  AlertTriangle,
   Download,
   Key,
   FileCheck2,
+  Camera,
+  Image,
+  Eye,
+  UploadCloud,
 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { API_BASE_URL } from '../lib/api'
@@ -32,6 +38,7 @@ import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 
 const WASRIK_API = `${API_BASE_URL}/peminjaman-wasrik`
 const ITEM_API = `${API_BASE_URL}/item`
+const PEGAWAI_API = `${API_BASE_URL}/pegawai`
 
 function angkaKeTerbilang(angka) {
   const bilangan = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas']
@@ -57,6 +64,70 @@ function formatTanggalTerbilang(dateStr) {
   const thn = d.getFullYear()
 
   return `Pada hari ini ${namaHari} Tanggal ${angkaKeTerbilang(tgl)} Bulan ${namaBulan} Tahun ${angkaKeTerbilang(thn)}, yang bertandatangan dibawah ini masing-masing :`
+}
+
+function getSisaHariInfo(tanggalKembali, status) {
+  if (!tanggalKembali) return null
+  if (status === 'kembali' || status === 'selesai') {
+    return {
+      diffDays: null,
+      label: 'Selesai / Kembali',
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    }
+  }
+  if (status === 'ditolak') {
+    return null
+  }
+
+  const datePart = String(tanggalKembali).split('T')[0]
+  const [tYear, tMonth, tDay] = datePart.split('-').map(Number)
+  if (!tYear || !tMonth || !tDay) return null
+
+  const target = new Date(tYear, tMonth - 1, tDay)
+  const today = new Date()
+  const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+
+  const diffTime = target.getTime() - todayZero.getTime()
+  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24))
+
+  if (diffDays < 0) {
+    const overdueDays = Math.abs(diffDays)
+    return {
+      diffDays,
+      label: `Terlambat ${overdueDays} Hari`,
+      badgeClass: 'bg-red-100 text-red-800 border-red-300 font-bold',
+    }
+  }
+
+  if (diffDays === 0) {
+    return {
+      diffDays,
+      label: 'Batas Hari Ini (0 Hari)',
+      badgeClass: 'bg-red-100 text-red-700 border-red-300 font-bold animate-pulse',
+    }
+  }
+
+  if (diffDays === 1) {
+    return {
+      diffDays,
+      label: 'Sisa 1 Hari',
+      badgeClass: 'bg-red-50 text-red-700 border-red-300 font-bold',
+    }
+  }
+
+  if (diffDays <= 3) {
+    return {
+      diffDays,
+      label: `Sisa ${diffDays} Hari`,
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-300 font-semibold',
+    }
+  }
+
+  return {
+    diffDays,
+    label: `Sisa ${diffDays} Hari`,
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 font-medium',
+  }
 }
 
 const emptyWasrikForm = {
@@ -126,8 +197,12 @@ function PeminjamanWasrik() {
   }
   const [loans, setLoans] = useState([])
   const [items, setItems] = useState([])
+  const [pegawaiList, setPegawaiList] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [filterOverdueOnly, setFilterOverdueOnly] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   // Modal Wasrik
   const [showModal, setShowModal] = useState(false)
@@ -149,6 +224,9 @@ function PeminjamanWasrik() {
   const [returnItem, setReturnItem] = useState(null)
   const [kondisiKembali, setKondisiKembali] = useState('baik')
   const [catatanKembali, setCatatanKembali] = useState('')
+  const [fotoKembali, setFotoKembali] = useState(null)
+  const [fotoPreview, setFotoPreview] = useState(null)
+  const [previewFoto, setPreviewFoto] = useState(null)
   const [returnLoading, setReturnLoading] = useState(false)
 
   useEffect(() => {
@@ -158,12 +236,14 @@ function PeminjamanWasrik() {
   async function fetchAll() {
     try {
       setLoading(true)
-      const [wasrikRes, itemRes] = await Promise.all([
-        axios.get(WASRIK_API),
-        axios.get(ITEM_API),
+      const [wasrikRes, itemRes, pegawaiRes] = await Promise.all([
+        api.get(WASRIK_API),
+        api.get(ITEM_API),
+        api.get(PEGAWAI_API).catch(() => ({ data: [] })),
       ])
       setLoans(wasrikRes.data)
       setItems(itemRes.data)
+      setPegawaiList(pegawaiRes.data || [])
     } catch (err) {
       console.error('Gagal memuat data peminjaman', err)
     } finally {
@@ -190,6 +270,7 @@ function PeminjamanWasrik() {
       ...emptyKendaraanForm,
       nama_peminjam: '',
       nip_peminjam: '',
+      tujuan_wilayah: 'Operasional Kedinasan',
     })
     setFormError('')
     setShowKendaraanModal(true)
@@ -203,7 +284,7 @@ function PeminjamanWasrik() {
     }
 
     const nameLower = (selected.itemName || '').toLowerCase()
-    const isMotor = nameLower.includes('motor') || nameLower.includes('yamaha') || nameLower.includes('honda')
+    const isMotor = nameLower.includes('motor') || nameLower.includes('yamaha') || nameLower.includes('honda') || nameLower.includes('pcx') || nameLower.includes('nmax')
     const jenis = selected.jenis_kendaraan || (isMotor ? 'Sepeda Motor' : 'Mobil Dinas Operasional')
     const defaultKelengkapan = isMotor ? ['Kunci Utama', 'Helm', 'STNK'] : ['Kunci Utama', 'Kunci Cadangan', 'STNK']
 
@@ -213,15 +294,55 @@ function PeminjamanWasrik() {
       jenis_kendaraan: jenis,
       merk: selected.itemName?.split(' ')[0] || (isMotor ? 'Yamaha' : 'Toyota'),
       tipe: selected.merk_tipe || (isMotor ? 'B6H AT' : '2.8 VRZ A/T'),
-      warna: selected.warna || prev.warna || 'Hitam',
-      no_rangka: selected.no_rangka || selected.nomor_seri || prev.no_rangka || 'MH3SG5620MJ401393',
-      no_mesin: selected.no_mesin || prev.no_mesin || 'G3L8E0770049',
+      warna: selected.warna || 'Hitam',
+      no_rangka: selected.no_rangka || selected.nomor_seri || '-',
+      no_mesin: selected.no_mesin || '-',
       tahun_pembuatan: String(selected.tahunPerolehan || new Date().getFullYear()),
-      nomor_polisi: selected.nomor_polisi || prev.nomor_polisi || (isMotor ? 'B 3240 PJQ' : 'B 1980 ZQN'),
+      nomor_polisi: selected.nomor_polisi || (isMotor ? 'B 3240 PJQ' : 'B 1980 ZQN'),
       kelengkapan: Array.isArray(selected.kelengkapan_standar) && selected.kelengkapan_standar.length > 0
         ? selected.kelengkapan_standar
         : defaultKelengkapan,
     }))
+  }
+
+  function handleKendaraanPegawaiSelect(nama) {
+    const selectedP = pegawaiList.find((p) => p.nama && p.nama.toLowerCase().trim() === (nama || '').toLowerCase().trim())
+    if (selectedP) {
+      const jabatanLengkap = selectedP.jabatan
+        ? (selectedP.unit_kerja ? `${selectedP.jabatan} Pada ${selectedP.unit_kerja}` : selectedP.jabatan)
+        : 'Pegawai Inspektorat Jenderal'
+      setKendaraanForm((prev) => ({
+        ...prev,
+        nama_peminjam: selectedP.nama,
+        nip_peminjam: selectedP.nip || '-',
+        jabatan_tim: jabatanLengkap,
+      }))
+    } else {
+      setKendaraanForm((prev) => ({
+        ...prev,
+        nama_peminjam: nama,
+      }))
+    }
+  }
+
+  function handleWasrikPegawaiSelect(nama) {
+    const selectedP = pegawaiList.find((p) => p.nama && p.nama.toLowerCase().trim() === (nama || '').toLowerCase().trim())
+    if (selectedP) {
+      const jabatanLengkap = selectedP.jabatan
+        ? (selectedP.unit_kerja ? `${selectedP.jabatan} Pada ${selectedP.unit_kerja}` : selectedP.jabatan)
+        : 'Anggota Tim Wasrik'
+      setForm((prev) => ({
+        ...prev,
+        nama_peminjam: selectedP.nama,
+        nip_peminjam: selectedP.nip || '-',
+        jabatan_tim: jabatanLengkap,
+      }))
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        nama_peminjam: nama,
+      }))
+    }
   }
 
   function handleExportCSV() {
@@ -273,17 +394,36 @@ function PeminjamanWasrik() {
     (i) =>
       i.kondisi !== 'rusak berat' &&
       i.status_penggunaan !== 'dipinjam' &&
+      i.status_penggunaan !== 'dipinjam_wasrik' &&
+      i.status_penggunaan !== 'dipinjam_kendaraan' &&
+      i.status_penggunaan !== 'dalam_perbaikan' &&
       !(i.kategoriItem?.kategoriItemName || '').toLowerCase().includes('kendaraan')
   )
 
   const vehicleItems = items.filter(
     (i) =>
-      (i.kategoriItem?.kategoriItemName || '').toLowerCase().includes('kendaraan') ||
-      (i.itemName || '').toLowerCase().includes('motor') ||
-      (i.itemName || '').toLowerCase().includes('mobil') ||
-      (i.itemName || '').toLowerCase().includes('toyota') ||
-      (i.itemName || '').toLowerCase().includes('yamaha') ||
-      (i.itemName || '').toLowerCase().includes('honda')
+      i.status_penggunaan !== 'dipinjam' &&
+      i.status_penggunaan !== 'dipinjam_wasrik' &&
+      i.status_penggunaan !== 'dipinjam_kendaraan' &&
+      i.status_penggunaan !== 'dalam_perbaikan' &&
+      i.kondisi !== 'rusak berat' &&
+      (
+        (i.kategoriItem?.kategoriItemCode || '').toUpperCase().includes('KND') ||
+        (i.kategoriItem?.kategoriItemName || '').toLowerCase().includes('kendaraan') ||
+        i.jenis_kendaraan ||
+        i.nomor_polisi ||
+        (i.itemName || '').toLowerCase().includes('motor') ||
+        (i.itemName || '').toLowerCase().includes('mobil') ||
+        (i.itemName || '').toLowerCase().includes('kendaraan') ||
+        (i.itemName || '').toLowerCase().includes('toyota') ||
+        (i.itemName || '').toLowerCase().includes('innova') ||
+        (i.itemName || '').toLowerCase().includes('fortuner') ||
+        (i.itemName || '').toLowerCase().includes('pajero') ||
+        (i.itemName || '').toLowerCase().includes('yamaha') ||
+        (i.itemName || '').toLowerCase().includes('honda') ||
+        (i.itemName || '').toLowerCase().includes('nmax') ||
+        (i.itemName || '').toLowerCase().includes('pcx')
+      )
   )
 
   const filteredLoans = loans.filter((l) => {
@@ -293,6 +433,13 @@ function PeminjamanWasrik() {
 
     if (activeTab === 'kendaraan' && !isKendaraan) return false
     if (activeTab === 'wasrik' && isKendaraan) return false
+
+    if (filterOverdueOnly) {
+      const sisa = getSisaHariInfo(l.tanggal_kembali, l.status)
+      if (!sisa || sisa.diffDays === null || sisa.diffDays >= 0) {
+        return false
+      }
+    }
 
     if (!search) return true
     const q = search.toLowerCase()
@@ -317,7 +464,7 @@ function PeminjamanWasrik() {
     try {
       setSubmitting(true)
       setFormError('')
-      await axios.post(WASRIK_API, form)
+      await api.post(WASRIK_API, form)
       showToast.success('Permohonan peminjaman berhasil diajukan!')
       setShowModal(false)
       setForm(emptyWasrikForm)
@@ -339,7 +486,7 @@ function PeminjamanWasrik() {
     try {
       setSubmitting(true)
       setFormError('')
-      await axios.post(WASRIK_API, kendaraanForm)
+      await api.post(WASRIK_API, kendaraanForm)
       showToast.success('Pengajuan BAST Kendaraan Dinas berhasil disimpan!')
       setShowKendaraanModal(false)
       setKendaraanForm(emptyKendaraanForm)
@@ -352,21 +499,54 @@ function PeminjamanWasrik() {
     }
   }
 
+  function handleFotoChange(e) {
+    const file = e.target.files?.[0]
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        showToast.error('Ukuran foto maksimal 5MB')
+        return
+      }
+      setFotoKembali(file)
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        setFotoPreview(reader.result)
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
   async function handleReturnSubmit(e) {
     e.preventDefault()
     if (!returnItem) return
     try {
       setReturnLoading(true)
-      await axios.post(`${WASRIK_API}/${returnItem.id || returnItem._id}/kembali`, {
-        kondisi_kembali: kondisiKembali,
-        catatan: catatanKembali,
+      const formData = new FormData()
+      formData.append('kondisi_kembali', kondisiKembali)
+      if (catatanKembali) {
+        formData.append('catatan', catatanKembali)
+      }
+      if (fotoKembali) {
+        formData.append('foto_kembali', fotoKembali)
+      }
+      const res = await api.post(`${WASRIK_API}/${returnItem.id || returnItem._id}/kembali`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
       })
-      showToast.success('Aset/Kendaraan berhasil dikembalikan!')
+      const returnedData = res.data?.data
+      if (returnedData?.status === 'menunggu_kembali') {
+        showToast.success('Pengembalian Dicatat', 'Kondisi fisik aset berhasil dicatat. Menunggu persetujuan / verifikasi BAST Pengembalian.')
+      } else {
+        showToast.success('Aset Berhasil Dikembalikan', 'Dokumen BAST Pengembalian telah diterbitkan dan siap dicetak.')
+        setPrintReturnDoc(returnedData)
+      }
       setReturnItem(null)
+      setFotoKembali(null)
+      setFotoPreview(null)
       fetchAll()
     } catch (err) {
       console.error(err)
-      showToast.error('Gagal memproses pengembalian aset.')
+      showToast.error(err.response?.data?.message || 'Gagal memproses pengembalian aset.')
     } finally {
       setReturnLoading(false)
     }
@@ -376,58 +556,83 @@ function PeminjamanWasrik() {
     <Layout>
       <div className={printDoc || printReturnDoc ? 'print:hidden' : ''}>
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-ink flex items-center gap-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-navy/10 text-navy uppercase tracking-wider">
+                Layanan Operasional
+              </span>
+              <span className="text-xs text-ink/40 font-mono-ledger">
+                Itjen Kemendagri
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-ink flex items-center gap-2.5 mt-1 tracking-tight">
               {activeTab === 'kendaraan' ? (
                 <>
-                  <Car className="text-navy" size={26} />
-                  Peminjaman &amp; Operasional Kendaraan Dinas
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                    <Car size={22} />
+                  </div>
+                  <span>Peminjaman Kendaraan Dinas Wasrik</span>
                 </>
               ) : (
                 <>
-                  <Laptop className="text-navy" size={26} />
-                  Peminjaman Barang Tugas Wasrik / Audit Lapangan
+                  <div className="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center shrink-0">
+                    <Laptop size={22} />
+                  </div>
+                  <span>Peminjaman Perangkat / Laptop Wasrik</span>
                 </>
               )}
             </h1>
-            <p className="text-sm text-ink/50 mt-1">
+            <p className="text-xs sm:text-sm text-ink/60 mt-1 max-w-2xl leading-relaxed">
               {activeTab === 'kendaraan'
                 ? 'Pencatatan penyerahan mobil/motor dinas operasional terikat Surat Tugas disertai penerbitan BAST resmi'
                 : 'Pencatatan tertib peminjaman laptop dan perangkat BMN untuk tim pengawasan ke daerah terikat Surat Tugas (ST)'}
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <button
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 border border-black/10 bg-white hover:bg-gray-50 text-emerald-700 text-xs font-semibold px-3 py-2 rounded-lg transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition-all shadow-xs hover:border-slate-300 cursor-pointer"
               title="Unduh log peminjaman ke CSV / Excel"
             >
-              <Download size={14} /> Export CSV
+              <Download size={15} className="text-emerald-600" /> Export CSV
             </button>
-            <Button onClick={openCreateModal} className="bg-navy hover:bg-navy-light text-white flex items-center gap-2 shadow-sm text-xs cursor-pointer">
-              <Plus size={15} /> {activeTab === 'kendaraan' ? 'Ajukan Pinjam Kendaraan' : 'Ajukan Pinjam Aset'}
+            <Button onClick={openCreateModal} className="bg-navy hover:bg-navy-light text-white flex items-center gap-2 shadow-xs py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer">
+              <Plus size={16} /> {activeTab === 'kendaraan' ? 'Pinjam Kendaraan' : 'Pinjam Perangkat'}
             </Button>
           </div>
         </div>
 
-
-
         {/* FILTER SEARCH */}
-        <div className="bg-white p-4 rounded-xl border border-black/10 shadow-sm mb-6 flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'kendaraan'
-                  ? 'Cari nama peminjam, nomor polisi, no ST, atau kendaraan...'
-                  : 'Cari nama peminjam, nomor ST, atau tujuan wilayah...'
-              }
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-black/10 rounded-lg bg-gray-50 focus:bg-white outline-none focus:border-navy"
-            />
+        <div className="bg-white p-4 rounded-xl border border-black/10 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 max-w-xl">
+            <div className="relative flex-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
+              <input
+                type="text"
+                placeholder={
+                  activeTab === 'kendaraan'
+                    ? 'Cari nama peminjam, nomor polisi, no ST, atau kendaraan...'
+                    : 'Cari nama peminjam, nomor ST, atau tujuan wilayah...'
+                }
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 text-sm border border-black/10 rounded-lg bg-gray-50 focus:bg-white outline-none focus:border-navy"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setFilterOverdueOnly(!filterOverdueOnly)}
+              className={`px-3 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                filterOverdueOnly
+                  ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+              }`}
+            >
+              <AlertTriangle size={14} />
+              <span>{filterOverdueOnly ? 'Tampilkan Semua' : 'Filter Terlambat (Overdue)'}</span>
+            </button>
           </div>
           <div className="text-xs text-ink/50 font-mono-ledger">
             Total: <span className="font-bold text-navy">{filteredLoans.length}</span> Pengajuan
@@ -443,7 +648,7 @@ function PeminjamanWasrik() {
                   <th className="p-4">{activeTab === 'kendaraan' ? 'Kendaraan Dinas & Plat' : 'Barang BMN'}</th>
                   <th className="p-4">{activeTab === 'kendaraan' ? 'Penerima / Pemakai' : 'Peminjam / Auditor'}</th>
                   <th className="p-4">No. Surat Tugas &amp; Keperluan</th>
-                  <th className="p-4">Jadwal Tugas</th>
+                  <th className="p-4">Jadwal Tugas &amp; Batas Kembali</th>
                   <th className="p-4">Status</th>
                   <th className="p-4 text-right">Aksi</th>
                 </tr>
@@ -457,14 +662,32 @@ function PeminjamanWasrik() {
                   </tr>
                 ) : filteredLoans.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="text-center p-8 text-ink/40">
-                      {activeTab === 'kendaraan'
-                        ? 'Belum ada riwayat peminjaman kendaraan dinas operasional.'
-                        : 'Belum ada riwayat peminjaman aset untuk tugas wasrik.'}
+                    <td colSpan="6" className="p-8 sm:p-12 text-center">
+                      <div className="max-w-md mx-auto flex flex-col items-center">
+                        <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3 border border-slate-200">
+                          {activeTab === 'kendaraan' ? <Car size={26} /> : <Laptop size={26} />}
+                        </div>
+                        <h4 className="text-sm font-bold text-slate-800">
+                          {activeTab === 'kendaraan' ? 'Belum Ada Peminjaman Kendaraan' : 'Belum Ada Peminjaman Perangkat'}
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">
+                          {search || filterOverdueOnly
+                            ? 'Tidak ada peminjaman yang cocok dengan filter atau kata kunci pencarian.'
+                            : activeTab === 'kendaraan'
+                            ? 'Belum ada catatan peminjaman armada mobil/motor dinas untuk kegiatan wasrik.'
+                            : 'Belum ada catatan peminjaman laptop atau perangkat BMN untuk tim audit/wasrik.'}
+                        </p>
+                        <Button
+                          onClick={openCreateModal}
+                          className="bg-navy hover:bg-navy-light text-white text-xs font-semibold py-2 px-4 rounded-xl shadow-xs cursor-pointer"
+                        >
+                          <Plus size={14} className="mr-1.5" /> {activeTab === 'kendaraan' ? 'Pinjam Kendaraan Sekarang' : 'Pinjam Perangkat Sekarang'}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ) : (
-                  filteredLoans.map((loan) => {
+                  paginateList(filteredLoans, currentPage, itemsPerPage).paginatedItems.map((loan) => {
                     const isKendaraan = loan.tipe_peminjaman === 'kendaraan' || (loan.item?.kategoriItem?.kategoriItemName || '').toLowerCase().includes('kendaraan')
                     return (
                       <tr key={loan.id || loan._id} className="hover:bg-gray-50/60 transition-colors">
@@ -517,10 +740,27 @@ function PeminjamanWasrik() {
                         </td>
 
                         <td className="p-4 font-mono-ledger">
-                          <div className="text-xs text-ink">
-                            {new Date(loan.tanggal_berangkat).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} -{' '}
-                            {new Date(loan.tanggal_kembali).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          <div className="text-xs text-ink font-semibold">
+                            {loan.tanggal_berangkat ? new Date(loan.tanggal_berangkat).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '—'}
+                            {' s.d. '}
+                            {loan.tanggal_kembali ? new Date(loan.tanggal_kembali).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                           </div>
+                          {(() => {
+                            const sisa = getSisaHariInfo(loan.tanggal_kembali, loan.status)
+                            if (!sisa) return null
+                            return (
+                              <div className="mt-1.5">
+                                <span className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border ${sisa.badgeClass}`}>
+                                  {sisa.diffDays !== null && sisa.diffDays <= 1 ? (
+                                    <AlertCircle size={11} className="shrink-0" />
+                                  ) : (
+                                    <Clock size={11} className="shrink-0" />
+                                  )}
+                                  <span>{sisa.label}</span>
+                                </span>
+                              </div>
+                            )
+                          })()}
                         </td>
 
                         <td className="p-4">
@@ -528,6 +768,29 @@ function PeminjamanWasrik() {
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                               <Clock size={12} className="animate-pulse" /> Menunggu Persetujuan
                             </span>
+                          )}
+                          {loan.status === 'menunggu_kembali' && (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
+                                <Clock size={12} className="animate-pulse" /> Menunggu Persetujuan Kembali
+                              </span>
+                              {loan.kondisi_kembali && (
+                                <div className="text-[10px] text-ink/70">
+                                  Kondisi: <span className="font-semibold capitalize text-ink">{loan.kondisi_kembali}</span>
+                                </div>
+                              )}
+                              {(loan.foto_kembali_url || loan.foto_kembali) && (
+                                <div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewFoto(loan.foto_kembali_url || loan.foto_kembali)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded cursor-pointer transition-colors"
+                                  >
+                                    <Camera size={11} /> Bukti Foto Fisik
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           )}
                           {loan.status === 'dipinjam' && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
@@ -566,6 +829,12 @@ function PeminjamanWasrik() {
                               </span>
                             )}
 
+                            {loan.status === 'menunggu_kembali' && (
+                              <span className="inline-block text-[11px] text-amber-700 font-medium italic py-1">
+                                Menunggu Verifikasi Pimpinan
+                              </span>
+                            )}
+
                             {loan.status === 'dipinjam' && (
                               <>
                                 <button
@@ -580,6 +849,8 @@ function PeminjamanWasrik() {
                                     setReturnItem(loan)
                                     setKondisiKembali(loan.item?.kondisi || 'baik')
                                     setCatatanKembali('')
+                                    setFotoKembali(null)
+                                    setFotoPreview(null)
                                   }}
                                   className="inline-flex items-center gap-1.5 text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg transition-colors font-medium shadow-xs cursor-pointer"
                                   title="Proses Pengembalian Aset"
@@ -613,21 +884,28 @@ function PeminjamanWasrik() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredLoans.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            label="peminjaman"
+          />
         </div>
 
         {/* MODAL AJUKAN PEMINJAMAN WASRIK (LAPTOP / IT) */}
         {showModal && (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
-              <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                    <Laptop className="text-navy" size={18} />
-                    Permohonan Peminjaman Aset Wasrik
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Penerbitan izin pemegang barang sementara untuk keperluan pengawasan dinas
-                  </p>
+            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+              <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-navy/10 text-navy flex items-center justify-center font-bold">
+                    <Laptop size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Form Peminjaman Perangkat Wasrik</h3>
+                    <p className="text-xs text-slate-500">Peminjaman laptop dan perangkat kerja penugasan tim audit Itjen</p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -641,166 +919,157 @@ function PeminjamanWasrik() {
               <form onSubmit={handleSubmit} className="flex flex-col">
                 <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
                   {formError && (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 flex items-center gap-2 text-xs">
-                      <AlertCircle size={15} className="shrink-0" />
+                    <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2 text-xs">
+                      <AlertCircle size={16} className="shrink-0" />
                       <span>{formError}</span>
                     </div>
                   )}
 
-                  {/* Pilih Barang */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Pilih Barang BMN <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
+                  {/* KARTU 1: PERANGKAT & PEMINJAM */}
+                  <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Pilih Perangkat / Barang BMN <span className="text-red-500">*</span>
+                      </label>
                       <SearchableSelect
                         value={form.item_id}
                         onChange={(val) => setForm({ ...form, item_id: val })}
                         options={availableItems.map((i) => ({
                           value: i.id || i._id,
-                          label: `${i.itemName} (${i.itemCode} • NUP ${i.nup || '0001'}) - ${i.lokasi_ruangan || 'Gedung Itjen'}`,
+                          label: i.itemName,
                         }))}
-                        placeholder="Cari nama laptop, kode BMN, atau NUP..."
+                        placeholder="Pilih laptop / perangkat BMN..."
                         required
                       />
                     </div>
-                  </div>
 
-                  {/* Nama Peminjam */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Nama Peminjam <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={form.nama_peminjam}
-                        onChange={(e) => setForm({ ...form, nama_peminjam: e.target.value })}
-                        required
-                        placeholder="Contoh: Rahmat Hidayat, S.E."
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Nama Peminjam <span className="text-red-500">*</span>
+                        </label>
+                        <SearchableSelect
+                          value={form.nama_peminjam}
+                          onChange={handleWasrikPegawaiSelect}
+                          options={pegawaiList.map((p) => ({
+                            value: p.nama,
+                            label: p.nama,
+                          }))}
+                          placeholder="Pilih nama pegawai..."
+                          isCreatable={true}
+                          formatCreateLabel={(input) => `Gunakan nama manual: "${input}"`}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          NIP Peminjam
+                        </label>
+                        <Input
+                          value={form.nip_peminjam}
+                          readOnly
+                          placeholder="Otomatis dari master pegawai"
+                          className="text-xs h-9 bg-slate-100 text-slate-700 border-slate-300 font-mono rounded-xl cursor-not-allowed"
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* NIP Peminjam */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      NIP Peminjam:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={form.nip_peminjam}
-                        onChange={(e) => setForm({ ...form, nip_peminjam: e.target.value })}
-                        placeholder="Contoh: 198204122006042001"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Jabatan Tim */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Jabatan dalam Tim:
-                    </label>
-                    <div className="sm:col-span-8">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Jabatan dalam Tim Audit
+                      </label>
                       <Input
                         value={form.jabatan_tim}
-                        onChange={(e) => setForm({ ...form, jabatan_tim: e.target.value })}
-                        placeholder="Contoh: Ketua Tim Wasrik / Anggota Tim"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
+                        readOnly
+                        placeholder="Otomatis dari data pegawai"
+                        className="text-xs h-9 bg-slate-100 text-slate-700 border-slate-300 rounded-xl cursor-not-allowed"
                       />
                     </div>
                   </div>
 
-                  {/* No Surat Tugas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      No. Surat Tugas (ST) <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={form.no_surat_tugas}
-                        onChange={(e) => setForm({ ...form, no_surat_tugas: e.target.value })}
-                        required
-                        placeholder="Contoh: ST.090/1422/IJ/2026"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Tujuan Wilayah */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Tujuan Wilayah Wasrik <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={form.tujuan_wilayah}
-                        onChange={(e) => setForm({ ...form, tujuan_wilayah: e.target.value })}
-                        required
-                        placeholder="Contoh: Pemkab Banyuwangi / Pemprov Jatim"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Tanggal Berangkat & Kembali */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Periode Peminjaman <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8 grid grid-cols-2 gap-2">
+                  {/* KARTU 2: SURAT TUGAS & JADWAL */}
+                  <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       <div>
-                        <span className="text-[10px] text-slate-400 block mb-0.5">Tgl Berangkat:</span>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          No. Surat Tugas (ST) <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          value={form.no_surat_tugas}
+                          onChange={(e) => setForm({ ...form, no_surat_tugas: e.target.value })}
+                          required
+                          placeholder="Contoh: ST.090/1422/IJ/2026"
+                          className="text-xs h-9 border-slate-300 focus:border-navy font-mono rounded-xl"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Tujuan Wilayah Wasrik <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          value={form.tujuan_wilayah}
+                          onChange={(e) => setForm({ ...form, tujuan_wilayah: e.target.value })}
+                          required
+                          placeholder="Contoh: Pemkab Banyuwangi / Pemprov Jatim"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Tanggal Berangkat <span className="text-red-500">*</span>
+                        </label>
                         <Input
                           type="date"
                           value={form.tanggal_berangkat}
                           onChange={(e) => setForm({ ...form, tanggal_berangkat: e.target.value })}
                           required
-                          className="text-xs h-9 border-slate-300 focus:border-navy"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                         />
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block mb-0.5">Rencana Kembali:</span>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Rencana Tanggal Kembali <span className="text-red-500">*</span>
+                        </label>
                         <Input
                           type="date"
                           value={form.tanggal_kembali}
                           onChange={(e) => setForm({ ...form, tanggal_kembali: e.target.value })}
                           required
-                          className="text-xs h-9 border-slate-300 focus:border-navy"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                         />
                       </div>
                     </div>
-                  </div>
 
-                  {/* Keterangan */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right pt-2">
-                      Keperluan Khusus:
-                    </label>
-                    <div className="sm:col-span-8">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Keperluan Khusus / Catatan
+                      </label>
                       <textarea
                         value={form.keterangan}
                         onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
                         placeholder="Kebutuhan pemeriksaan audit operasional lapangan..."
                         rows={2}
-                        className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white outline-none focus:border-navy resize-none"
+                        className="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white outline-none focus:border-navy resize-none shadow-2xs"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+                <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => setShowModal(false)}
-                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                   >
                     Batal
                   </Button>
-                  <Button type="submit" size="sm" className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-lg shadow-sm cursor-pointer" disabled={submitting}>
+                  <Button type="submit" className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-xl shadow-xs font-bold cursor-pointer" disabled={submitting}>
                     {submitting ? 'Menyimpan...' : 'Ajukan Peminjaman'}
                   </Button>
                 </div>
@@ -812,16 +1081,16 @@ function PeminjamanWasrik() {
         {/* MODAL AJUKAN PEMINJAMAN KENDARAAN DINAS */}
         {showKendaraanModal && (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
-              <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                    <Car className="text-navy" size={18} />
-                    Peminjaman &amp; Serah Terima Kendaraan Dinas
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Form penerbitan Berita Acara Serah Terima (BAST) Kendaraan Dinas Set. Itjen Kemendagri
-                  </p>
+            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+              <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
+                    <Car size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Peminjaman &amp; Serah Terima Kendaraan Dinas</h3>
+                    <p className="text-xs text-slate-500">Form penerbitan Berita Acara Serah Terima (BAST) Kendaraan Dinas Set. Itjen Kemendagri</p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -835,289 +1104,171 @@ function PeminjamanWasrik() {
               <form onSubmit={handleKendaraanSubmit} className="flex flex-col">
                 <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
                   {formError && (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 flex items-center gap-2 text-xs">
-                      <AlertCircle size={15} className="shrink-0" />
+                    <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2 text-xs">
+                      <AlertCircle size={16} className="shrink-0" />
                       <span>{formError}</span>
                     </div>
                   )}
 
-                  {/* Pilih Kendaraan dari Pool / Master */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Pilih Unit Kendaraan <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
+                  {/* KARTU 1: KENDARAAN & PEMAKAI */}
+                  <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Pilih Unit Kendaraan Dinas <span className="text-red-500">*</span>
+                      </label>
                       <SearchableSelect
                         value={kendaraanForm.item_id}
                         onChange={handleKendaraanItemSelect}
-                        options={(vehicleItems.length > 0 ? vehicleItems : availableItems).map((i) => ({
+                        options={vehicleItems.map((i) => ({
                           value: i.id || i._id,
-                          label: `${i.itemName} (${i.itemCode} • NUP ${i.nup || '0001'}) - ${i.lokasi_ruangan || 'Pool Gedung B'}`,
+                          label: i.itemName,
                         }))}
                         placeholder="Pilih armada mobil / motor dinas..."
                         required
                       />
                     </div>
-                  </div>
 
-                  {/* Jenis Kendaraan & Nomor Polisi */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Jenis &amp; No. Polisi <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8 grid grid-cols-2 gap-2">
-                      <SearchableSelect
-                        value={kendaraanForm.jenis_kendaraan}
-                        onChange={(val) => setKendaraanForm({ ...kendaraanForm, jenis_kendaraan: val })}
-                        options={[
-                          { value: 'Sepeda Motor', label: '🛵 Sepeda Motor' },
-                          { value: 'Mobil Dinas Operasional', label: '🚗 Mobil Dinas Operasional' },
-                          { value: 'Mobil Jabatan', label: '🚙 Mobil Jabatan' },
-                          { value: 'Minibus / Bus', label: '🚌 Minibus / Bus' },
-                        ]}
-                      />
-                      <Input
-                        value={kendaraanForm.nomor_polisi}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, nomor_polisi: e.target.value })}
-                        required
-                        placeholder="Contoh: B 3240 PJQ"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono uppercase font-bold"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Merk / Tipe & Warna */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Merk / Tipe &amp; Warna:
-                    </label>
-                    <div className="sm:col-span-8 grid grid-cols-3 gap-2">
-                      <Input
-                        value={kendaraanForm.merk}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, merk: e.target.value })}
-                        placeholder="Merk (Yamaha)"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                      <Input
-                        value={kendaraanForm.tipe}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, tipe: e.target.value })}
-                        placeholder="Tipe (B6H AT)"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                      <Input
-                        value={kendaraanForm.warna}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, warna: e.target.value })}
-                        placeholder="Warna (Hitam)"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                    </div>
-                  </div>
-
-                  {/* No Rangka & No Mesin */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      No. Rangka &amp; No. Mesin:
-                    </label>
-                    <div className="sm:col-span-8 grid grid-cols-2 gap-2">
-                      <Input
-                        value={kendaraanForm.no_rangka}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, no_rangka: e.target.value })}
-                        placeholder="No Rangka (MH3SG...)"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                      <Input
-                        value={kendaraanForm.no_mesin}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, no_mesin: e.target.value })}
-                        placeholder="No Mesin (G3L8E...)"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Tahun Pembuatan */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Tahun Pembuatan:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.tahun_pembuatan}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, tahun_pembuatan: e.target.value })}
-                        placeholder="Contoh: 2021"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono w-32"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Checklist Kelengkapan */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right pt-1">
-                      Kelengkapan Dokumen / Fisik:
-                    </label>
-                    <div className="sm:col-span-8 space-y-1.5">
-                      {['Kunci Utama', 'Helm', 'Kunci Cadangan', 'STNK', 'Kartu Tol / BBM'].map((itemText) => {
-                        const isChecked = (kendaraanForm.kelengkapan || []).includes(itemText)
-                        return (
-                          <label key={itemText} className="inline-flex items-center gap-2 mr-4 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                const current = kendaraanForm.kelengkapan || []
-                                if (e.target.checked) {
-                                  setKendaraanForm({ ...kendaraanForm, kelengkapan: [...current, itemText] })
-                                } else {
-                                  setKendaraanForm({ ...kendaraanForm, kelengkapan: current.filter((x) => x !== itemText) })
-                                }
-                              }}
-                              className="rounded border-slate-300 text-navy focus:ring-navy h-3.5 w-3.5"
-                            />
-                            <span className="text-xs text-slate-700">{itemText}</span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <hr className="border-slate-200 my-2" />
-                  <div className="text-[11px] font-bold text-navy uppercase tracking-wider">Identitas Pihak Kedua (Penerima Kendaraan)</div>
-
-                  {/* Nama Peminjam / Penerima */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Nama Penerima <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.nama_peminjam}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, nama_peminjam: e.target.value })}
-                        required
-                        placeholder="Contoh: Fallah Aulia, S.Tr.IP"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-medium"
-                      />
-                    </div>
-                  </div>
-
-                  {/* NIP Penerima */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      NIP Penerima:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.nip_peminjam}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, nip_peminjam: e.target.value })}
-                        placeholder="Contoh: 19990824 202108 1 002"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Jabatan Penerima */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right pt-2">
-                      Jabatan / Unit Kerja:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <textarea
-                        value={kendaraanForm.jabatan_tim}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, jabatan_tim: e.target.value })}
-                        placeholder="Contoh: PPUPD Ahli Pertama Pada Subbagian Organisasi Dan Sumber Daya Manusia Pada Bagian Umum Dan Keuangan Sekretariat Inspektorat Jenderal"
-                        rows={2}
-                        className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white outline-none focus:border-navy resize-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* No Surat Tugas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      No. Surat Tugas / ST <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.no_surat_tugas}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, no_surat_tugas: e.target.value })}
-                        required
-                        placeholder="Contoh: ST.090/880/IJ/2026"
-                        className="text-xs h-9 border-slate-300 focus:border-navy font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Tujuan Wilayah Dinas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Tujuan Wilayah / Lokasi <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.tujuan_wilayah}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, tujuan_wilayah: e.target.value })}
-                        required
-                        placeholder="Contoh: Pemprov Jawa Barat / Jabodetabek"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Keperluan / Agenda Dinas */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Keperluan / Agenda Dinas:
-                    </label>
-                    <div className="sm:col-span-8">
-                      <Input
-                        value={kendaraanForm.keterangan}
-                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, keterangan: e.target.value })}
-                        placeholder="Contoh: Pengawasan Wasrik Reguler / Operasional Kedinasan"
-                        className="text-xs h-9 border-slate-300 focus:border-navy"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Periode Pakai */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-4 text-xs font-medium text-slate-700 sm:text-right">
-                      Periode Pakai <span className="text-red-500 font-bold">*</span>:
-                    </label>
-                    <div className="sm:col-span-8 grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       <div>
-                        <span className="text-[10px] text-slate-400 block mb-0.5">Tgl Penyerahan:</span>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Nama Penerima / Driver <span className="text-red-500">*</span>
+                        </label>
+                        <SearchableSelect
+                          value={kendaraanForm.nama_peminjam}
+                          onChange={handleKendaraanPegawaiSelect}
+                          options={pegawaiList.map((p) => ({
+                            value: p.nama,
+                            label: p.nama,
+                          }))}
+                          placeholder="Pilih nama pegawai..."
+                          isCreatable={true}
+                          formatCreateLabel={(input) => `Gunakan nama manual: "${input}"`}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          NIP Penerima
+                        </label>
+                        <Input
+                          value={kendaraanForm.nip_peminjam}
+                          readOnly
+                          placeholder="Otomatis dari master pegawai"
+                          className="text-xs h-9 bg-slate-100 text-slate-700 border-slate-300 font-mono rounded-xl cursor-not-allowed"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Jabatan
+                        </label>
+                        <Input
+                          value={kendaraanForm.jabatan_tim}
+                          readOnly
+                          placeholder="Otomatis dari master pegawai"
+                          className="text-xs h-9 bg-slate-100 text-slate-700 border-slate-300 rounded-xl cursor-not-allowed"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Unit Kerja
+                        </label>
+                        <Input
+                          value={kendaraanForm.unit_kerja}
+                          readOnly
+                          placeholder="Otomatis dari master pegawai"
+                          className="text-xs h-9 bg-slate-100 text-slate-700 border-slate-300 rounded-xl cursor-not-allowed"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* KARTU 2: SURAT TUGAS & KELENGKAPAN */}
+                  <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          No. Surat Tugas (ST) <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          value={kendaraanForm.no_surat_tugas}
+                          onChange={(e) => setKendaraanForm({ ...kendaraanForm, no_surat_tugas: e.target.value })}
+                          required
+                          placeholder="Contoh: ST.090/1422/IJ/2026"
+                          className="text-xs h-9 border-slate-300 focus:border-navy font-mono rounded-xl"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Tujuan Operasional / Lokasi <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          value={kendaraanForm.tujuan_wilayah}
+                          onChange={(e) => setKendaraanForm({ ...kendaraanForm, tujuan_wilayah: e.target.value })}
+                          required
+                          placeholder="Contoh: Kantor Ditjen Bina Adwil / Lapangan"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Tanggal Berangkat <span className="text-red-500">*</span>
+                        </label>
                         <Input
                           type="date"
                           value={kendaraanForm.tanggal_berangkat}
                           onChange={(e) => setKendaraanForm({ ...kendaraanForm, tanggal_berangkat: e.target.value })}
                           required
-                          className="text-xs h-9 border-slate-300 focus:border-navy"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                         />
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block mb-0.5">Rencana Kembali:</span>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Rencana Tanggal Kembali <span className="text-red-500">*</span>
+                        </label>
                         <Input
                           type="date"
                           value={kendaraanForm.tanggal_kembali}
                           onChange={(e) => setKendaraanForm({ ...kendaraanForm, tanggal_kembali: e.target.value })}
                           required
-                          className="text-xs h-9 border-slate-300 focus:border-navy"
+                          className="text-xs h-9 border-slate-300 focus:border-navy rounded-xl"
                         />
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Kelengkapan Kendaraan yang Diserahkan
+                      </label>
+                      <textarea
+                        value={kendaraanForm.kelengkapan_item}
+                        onChange={(e) => setKendaraanForm({ ...kendaraanForm, kelengkapan_item: e.target.value })}
+                        placeholder="Contoh: Kunci Kontak, STNK Asli, Kartu Tol Operasional, Ban Cadangan, Dongkrak..."
+                        rows={2}
+                        className="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white outline-none focus:border-navy resize-none shadow-2xs"
+                      />
                     </div>
                   </div>
                 </div>
 
-                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+                <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => setShowKendaraanModal(false)}
-                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                   >
                     Batal
                   </Button>
-                  <Button type="submit" size="sm" className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-lg shadow-sm cursor-pointer" disabled={submitting}>
-                    {submitting ? 'Menyimpan...' : 'Ajukan BAST Kendaraan'}
+                  <Button type="submit" className="bg-navy hover:bg-navy-light text-white text-xs h-9 px-5 rounded-xl shadow-xs font-bold cursor-pointer" disabled={submitting}>
+                    {submitting ? 'Menyimpan...' : 'Terbitkan BAST Pinjam Kendaraan'}
                   </Button>
                 </div>
               </form>
@@ -1128,13 +1279,13 @@ function PeminjamanWasrik() {
         {/* MODAL PENGEMBALIAN BARANG / KENDARAAN */}
         {returnItem && (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
+            <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+              <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-bold text-slate-800">
+                  <h3 className="text-base font-bold text-slate-900">
                     {returnItem.tipe_peminjaman === 'kendaraan' ? 'Konfirmasi Pengembalian Kendaraan Dinas' : 'Konfirmasi Pengembalian BMN'}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Unit: <span className="font-semibold text-navy">{returnItem.item?.itemName}</span>{' '}
                     {returnItem.nomor_polisi ? `(${returnItem.nomor_polisi})` : `(${returnItem.item?.itemCode})`}
                   </p>
@@ -1150,55 +1301,111 @@ function PeminjamanWasrik() {
 
               <form onSubmit={handleReturnSubmit} className="flex flex-col">
                 <div className="p-6 space-y-4 text-xs">
+                  {/* PEMBERITAHUAN ALUR PERSETUJUAN */}
+                  <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl text-amber-800 text-xs flex items-start gap-2.5">
+                    <Clock size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold">Alur Persetujuan Pengembalian BAST:</span>
+                      <p className="mt-1 text-amber-700 leading-relaxed text-[11px]">
+                        Pengembalian aset/kendaraan memerlukan verifikasi fisik dan persetujuan Pimpinan/Pengelola BMN. Lampirkan foto kondisi fisik terbaru.
+                      </p>
+                    </div>
+                  </div>
+
                   {/* Kondisi Fisik Saat Kembali */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
-                    <label className="sm:col-span-5 text-xs font-medium text-slate-700 sm:text-right">
-                      Kondisi Fisik Saat Kembali <span className="text-red-500 font-bold">*</span>:
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Kondisi Fisik Saat Kembali <span className="text-red-500">*</span>
                     </label>
-                    <div className="sm:col-span-7">
-                      <SearchableSelect
-                        value={kondisiKembali}
-                        onChange={(val) => setKondisiKembali(val)}
-                        options={[
-                          { value: 'baik', label: '🟢 Baik (Lengkap & Berfungsi Normal)' },
-                          { value: 'evaluasi', label: '🟡 Evaluasi (Ada Baret/Kerusakan Ringan)' },
-                          { value: 'perhatian', label: '🔴 Perhatian (Perlu Servis Berat / Mogok)' },
-                        ]}
-                        placeholder="Pilih kondisi kembali..."
-                        required
-                      />
+                    <SearchableSelect
+                      value={kondisiKembali}
+                      onChange={(val) => setKondisiKembali(val)}
+                      options={[
+                        { value: 'baik', label: '🟢 Baik (Lengkap & Berfungsi Normal)' },
+                        { value: 'evaluasi', label: '🟡 Evaluasi (Ada Baret/Kerusakan Ringan)' },
+                        { value: 'perhatian', label: '🔴 Perhatian (Perlu Servis Berat / Mogok)' },
+                      ]}
+                      placeholder="Pilih kondisi kembali..."
+                      required
+                    />
+                  </div>
+
+                  {/* Foto Bukti Fisik Saat Kembali */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Foto Fisik Barang Saat Kembali
+                    </label>
+                    <div className="space-y-2">
+                      {fotoPreview ? (
+                        <div className="relative inline-block border border-slate-300 rounded-xl overflow-hidden group shadow-xs">
+                          <img
+                            src={fotoPreview}
+                            alt="Preview Foto Pengembalian"
+                            className="w-36 h-28 object-cover cursor-pointer"
+                            onClick={() => setPreviewFoto(fotoPreview)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFotoKembali(null)
+                              setFotoPreview(null)
+                            }}
+                            className="absolute top-1.5 right-1.5 bg-red-600 hover:bg-red-700 text-white p-1 rounded-full shadow-md transition-colors cursor-pointer"
+                            title="Hapus / ganti foto"
+                          >
+                            <X size={12} />
+                          </button>
+                          <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[9px] text-white text-center py-0.5">
+                            Klik untuk perbesar
+                          </span>
+                        </div>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-navy hover:bg-slate-50/50 rounded-xl p-4 cursor-pointer transition-all text-center group">
+                          <Camera size={24} className="text-slate-400 group-hover:text-navy transition-colors mb-1" />
+                          <span className="text-xs font-bold text-slate-700 group-hover:text-navy">
+                            Ambil / Unggah Foto Fisik
+                          </span>
+                          <span className="text-[10px] text-slate-400 mt-0.5">
+                            JPG, PNG, atau WEBP (Maks. 5MB)
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            onChange={handleFotoChange}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
                     </div>
                   </div>
 
                   {/* Catatan Pengembalian */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
-                    <label className="sm:col-span-5 text-xs font-medium text-slate-700 sm:text-right pt-2">
-                      Catatan Fisik &amp; Surat:
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Catatan Fisik &amp; Surat
                     </label>
-                    <div className="sm:col-span-7">
-                      <textarea
-                        value={catatanKembali}
-                        onChange={(e) => setCatatanKembali(e.target.value)}
-                        placeholder="STNK lengkap, kunci utama/cadangan diterima, kondisi bodi mulus, BBM 3/4..."
-                        rows={2}
-                        className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white outline-none focus:border-navy resize-none"
-                      />
-                    </div>
+                    <textarea
+                      value={catatanKembali}
+                      onChange={(e) => setCatatanKembali(e.target.value)}
+                      placeholder="STNK lengkap, kunci utama/cadangan diterima, kondisi bodi mulus, BBM 3/4..."
+                      rows={2}
+                      className="w-full text-xs border border-slate-300 rounded-xl p-2.5 bg-white outline-none focus:border-navy resize-none shadow-2xs"
+                    />
                   </div>
                 </div>
 
-                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => setReturnItem(null)}
-                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="text-xs h-9 px-4 border-slate-300 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                   >
                     Batal
                   </Button>
-                  <Button type="submit" size="sm" className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs h-9 px-5 rounded-lg shadow-sm cursor-pointer" disabled={returnLoading}>
-                    {returnLoading ? 'Memproses...' : 'Konfirmasi Selesai'}
+                  <Button type="submit" className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs h-9 px-5 rounded-xl shadow-xs font-bold cursor-pointer" disabled={returnLoading}>
+                    {returnLoading ? 'Mengirim Pengajuan...' : 'Ajukan Pengembalian BAST'}
                   </Button>
                 </div>
               </form>
@@ -1661,6 +1868,27 @@ function PeminjamanWasrik() {
                         <span>3.</span>
                         <p className="flex-1"><em>Pihak Pertama</em> bertanggungjawab atas perawatan, pemeliharaan dan pengamanan.</p>
                       </div>
+
+                      {/* DOKUMENTASI FOTO FISIK (Jika ada foto pengembalian) */}
+                      {(printReturnDoc.foto_kembali_url || printReturnDoc.foto_kembali) && (
+                        <div className="my-2 p-2 border border-black/20 rounded bg-gray-50/60 break-inside-avoid">
+                          <p className="text-[9.5px] font-bold uppercase tracking-wider mb-1.5 text-center text-black">
+                            Lampiran Dokumentasi Fisik Pengembalian Kendaraan Dinas
+                          </p>
+                          <div className="flex justify-center">
+                            <img
+                              src={printReturnDoc.foto_kembali_url || printReturnDoc.foto_kembali}
+                              alt="Foto Pengembalian Kendaraan"
+                              className="max-h-40 rounded border border-black/30 object-contain shadow-xs"
+                            />
+                          </div>
+                          {printReturnDoc.catatan_kembali && (
+                            <p className="text-[9px] text-gray-700 italic text-center mt-1">
+                              Catatan Pengembalian: "{printReturnDoc.catatan_kembali}"
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <p className="pt-1">
@@ -1792,6 +2020,27 @@ function PeminjamanWasrik() {
                         <span>3.</span>
                         <p className="flex-1"><em>Pihak Pertama</em> bertanggungjawab atas perawatan, pemeliharaan dan pengamanan.</p>
                       </div>
+
+                      {/* DOKUMENTASI FOTO FISIK (Jika ada foto pengembalian) */}
+                      {(printReturnDoc.foto_kembali_url || printReturnDoc.foto_kembali) && (
+                        <div className="my-2 p-2 border border-black/20 rounded bg-gray-50/60 break-inside-avoid">
+                          <p className="text-[9.5px] font-bold uppercase tracking-wider mb-1.5 text-center text-black">
+                            Lampiran Dokumentasi Fisik Pengembalian BMN
+                          </p>
+                          <div className="flex justify-center">
+                            <img
+                              src={printReturnDoc.foto_kembali_url || printReturnDoc.foto_kembali}
+                              alt="Foto Pengembalian BMN"
+                              className="max-h-40 rounded border border-black/30 object-contain shadow-xs"
+                            />
+                          </div>
+                          {printReturnDoc.catatan_kembali && (
+                            <p className="text-[9px] text-gray-700 italic text-center mt-1">
+                              Catatan Pengembalian: "{printReturnDoc.catatan_kembali}"
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <p className="pt-1 text-[10px]">
@@ -1827,6 +2076,40 @@ function PeminjamanWasrik() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PREVIEW FOTO FISIK (LIGHTBOX) */}
+      {previewFoto && (
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setPreviewFoto(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full max-h-[90vh] bg-slate-900 rounded-xl overflow-hidden shadow-2xl flex flex-col border border-slate-700"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-800 text-white border-b border-slate-700">
+              <div className="flex items-center gap-2">
+                <Camera size={16} className="text-emerald-400" />
+                <span className="text-xs font-semibold">Bukti Foto Fisik Pengembalian BAST</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewFoto(null)}
+                className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-4 flex items-center justify-center bg-black/60 overflow-auto">
+              <img
+                src={previewFoto}
+                alt="Foto Fisik Pengembalian"
+                className="max-h-[75vh] w-auto max-w-full rounded object-contain shadow-lg"
+              />
             </div>
           </div>
         </div>

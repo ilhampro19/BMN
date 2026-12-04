@@ -23,6 +23,12 @@ import {
   X,
   LogOut,
   HelpCircle,
+  ScanLine,
+  Trash2,
+  CalendarClock,
+  Bell,
+  RotateCw,
+  AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
@@ -37,11 +43,35 @@ function Layout({ children }) {
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
 
+  // Notification Bell States
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false)
+  const [notifLoading, setNotifLoading] = useState(false)
+
+  useEffect(() => {
+    fetchNotifications()
+  }, [location.pathname])
+
+  async function fetchNotifications() {
+    try {
+      setNotifLoading(true)
+      const res = await api.get('/notifications')
+      setNotifications(res.data?.notifications || [])
+      setUnreadCount(res.data?.total_unread || 0)
+    } catch (err) {
+      // Abaikan jika unauthenticated atau sedang redirect
+    } finally {
+      setNotifLoading(false)
+    }
+  }
+
   // State to track open/expanded dropdowns in sidebar (only active page is open by default)
   const [openMenus, setOpenMenus] = useState({
     barang: false,
     approval: false,
     peminjaman: false,
+    bast: false,
   })
 
   // Synchronize openMenus with current path (accordion mode: only open the active page's dropdown)
@@ -51,6 +81,7 @@ function Layout({ children }) {
       barang: path === '/barang',
       approval: path === '/approval',
       peminjaman: path.startsWith('/peminjaman'),
+      bast: path === '/pelacakan',
     })
   }, [location.pathname])
 
@@ -77,7 +108,7 @@ function Layout({ children }) {
   const isPimpinan = user?.role === 'pimpinan'
 
   const navLinkClass = (isCollapsedView = false) => ({ isActive }) =>
-    `flex items-center ${isCollapsedView ? 'justify-center px-0 py-3' : 'gap-3 px-4 py-2.5'} text-xs font-semibold rounded-xl cursor-pointer ${
+    `flex items-center ${isCollapsedView ? 'justify-center px-0 py-3' : 'gap-3 px-3.5 py-2.5'} text-xs font-semibold rounded-xl cursor-pointer transition-all duration-150 ${
       isActive
         ? 'bg-white/15 text-white shadow-xs border-l-3 border-gold font-bold'
         : 'text-white/70 hover:bg-white/10 hover:text-white'
@@ -87,13 +118,45 @@ function Layout({ children }) {
     const isBarangActive = location.pathname === '/barang'
     const isApprovalActive = location.pathname === '/approval'
     const isPeminjamanActive = location.pathname.startsWith('/peminjaman')
+    const isBastActive = location.pathname === '/pelacakan'
 
     const searchParams = new URLSearchParams(location.search)
     const currentTab = searchParams.get('tab')
+    const currentBastTab = isBastActive ? (searchParams.get('tab') || 'barang') : null
+
+    const parentBtnClass = (isActive, isOpen) =>
+      `w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-xl cursor-pointer transition-all duration-150 ${
+        isActive
+          ? 'bg-white/10 text-white font-bold'
+          : isOpen
+          ? 'bg-white/5 text-white/90'
+          : 'text-white/70 hover:bg-white/10 hover:text-white'
+      }`
+
+    const subLinkClass = (isActive, activeBorderColor = 'border-gold') =>
+      `flex items-center gap-2.5 px-3 py-2 text-xs rounded-xl cursor-pointer transition-all duration-150 ${
+        isActive
+          ? `bg-white/20 text-white font-bold border-l-3 ${activeBorderColor} shadow-xs`
+          : 'text-white/65 hover:bg-white/10 hover:text-white font-medium'
+      }`
+
+    const SectionHeader = ({ label }) =>
+      !isCollapsedView ? (
+        <div className="pt-3 pb-1 px-3.5">
+          <p className="text-[10px] font-bold text-white/35 uppercase tracking-wider font-mono">
+            {label}
+          </p>
+        </div>
+      ) : (
+        <div className="my-2 border-t border-white/10" />
+      )
 
     return (
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto sidebar-scrollbar">
-        {/* 1. DASHBOARD */}
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto sidebar-scrollbar">
+        {/* ─── 1. GRUP MENU UTAMA ─── */}
+        <SectionHeader label="Menu Utama" />
+
+        {/* Dashboard */}
         <NavLink to="/dashboard" className={navLinkClass(isCollapsedView)} title="Dashboard">
           <LayoutDashboard size={18} className="shrink-0" />
           {!isCollapsedView && (
@@ -103,17 +166,23 @@ function Layout({ children }) {
           )}
         </NavLink>
 
-        {/* 2. LAYANAN SERVIS BMN */}
-        <NavLink to="/pengajuan-servis" className={navLinkClass(isCollapsedView)} title="Layanan Servis BMN">
-          <Wrench size={18} className="shrink-0" />
-          {!isCollapsedView && (
-            <span className="truncate">
-              {isStaf ? 'Pengajuan Servis BMN' : 'Layanan Servis BMN'}
-            </span>
-          )}
-        </NavLink>
+        {/* Layanan Pengajuan Servis BMN */}
+        {/* Layanan Servis BMN (Hanya Staf, Operator & Admin Pengusul) */}
+        {!isPimpinan && (
+          <NavLink to="/pengajuan-servis" className={navLinkClass(isCollapsedView)} title="Layanan Servis BMN">
+            <Wrench size={18} className="shrink-0" />
+            {!isCollapsedView && (
+              <span className="truncate">
+                {isStaf ? 'Pengajuan Servis BMN' : 'Layanan Servis BMN'}
+              </span>
+            )}
+          </NavLink>
+        )}
 
-        {/* 3. MASTER BARANG BMN (DROPDOWN) */}
+        {/* ─── 2. GRUP MASTER INVENTARIS BMN ─── */}
+        <SectionHeader label="Inventaris BMN" />
+
+        {/* Master Barang BMN (Dropdown: Umum & Kendaraan) */}
         {isCollapsedView ? (
           <NavLink to="/barang" className={navLinkClass(true)} title="Master Barang BMN">
             <Boxes size={18} className="shrink-0" />
@@ -123,11 +192,7 @@ function Layout({ children }) {
             <button
               type="button"
               onClick={() => toggleMenu('barang')}
-              className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl cursor-pointer ${
-                isBarangActive
-                  ? 'bg-white/15 text-white font-bold border-l-3 border-gold'
-                  : 'text-white/70 hover:bg-white/10 hover:text-white'
-              }`}
+              className={parentBtnClass(isBarangActive, openMenus.barang)}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Boxes size={18} className="shrink-0" />
@@ -135,22 +200,19 @@ function Layout({ children }) {
                   {isStaf ? 'Daftar Aset BMN' : isPimpinan ? 'Daftar Aset BMN' : isOperator ? 'Aset Unit Kerja' : 'Master Barang BMN'}
                 </span>
               </div>
-              {openMenus.barang ? (
-                <ChevronDown size={14} className="shrink-0 text-gold" />
-              ) : (
-                <ChevronRight size={14} className="shrink-0 text-white/50" />
-              )}
+              <ChevronDown
+                size={14}
+                className={`shrink-0 transition-transform duration-200 ${
+                  openMenus.barang ? 'rotate-180 text-gold' : 'text-white/40'
+                }`}
+              />
             </button>
 
             {openMenus.barang && (
-              <div className="pl-4 pr-1 py-1 space-y-1 border-l-2 border-white/10 ml-5 my-0.5">
+              <div className="pl-3.5 pr-1 py-1 space-y-1 border-l border-white/15 ml-5 my-0.5">
                 <Link
                   to="/barang?tab=umum"
-                  className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                    isBarangActive && (currentTab === 'umum' || !currentTab)
-                      ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                      : 'text-white/70 hover:bg-white/10 hover:text-white'
-                  }`}
+                  className={subLinkClass(isBarangActive && (currentTab === 'umum' || !currentTab), 'border-sky-400')}
                 >
                   <Laptop size={14} className="shrink-0 text-sky-400" />
                   <span className="truncate">Peralatan, TIK &amp; Mebel</span>
@@ -158,11 +220,7 @@ function Layout({ children }) {
 
                 <Link
                   to="/barang?tab=kendaraan"
-                  className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                    isBarangActive && currentTab === 'kendaraan'
-                      ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                      : 'text-white/70 hover:bg-white/10 hover:text-white'
-                  }`}
+                  className={subLinkClass(isBarangActive && currentTab === 'kendaraan', 'border-amber-400')}
                 >
                   <Car size={14} className="shrink-0 text-amber-400" />
                   <span className="truncate">Kendaraan Dinas</span>
@@ -172,7 +230,27 @@ function Layout({ children }) {
           </div>
         )}
 
-        {/* 4. PERSETUJUAN (APPROVAL) (DROPDOWN) */}
+        {/* Kartu Inventaris Ruangan (KIR) */}
+        {!isStaf && !isPimpinan && (
+          <NavLink to="/kir" className={navLinkClass(isCollapsedView)} title="Kartu Inventaris (KIR)">
+            <ClipboardList size={18} className="shrink-0" />
+            {!isCollapsedView && <span className="truncate">Kartu Inventaris (KIR)</span>}
+          </NavLink>
+        )}
+
+        {/* Sensus / Stock Opname */}
+        {!isStaf && !isPimpinan && (
+          <NavLink to="/stock-opname" className={navLinkClass(isCollapsedView)} title="Stock Opname">
+            <ScanLine size={18} className="shrink-0" />
+            {!isCollapsedView && <span className="truncate">Sensus / Stock Opname</span>}
+          </NavLink>
+        )}
+
+        {/* ─── 3. GRUP OPERASIONAL & LAYANAN ─── */}
+        {!isStaf && !isPimpinan && <SectionHeader label="Layanan Operasional" />}
+        {isPimpinan && <SectionHeader label="Pusat Pengesahan & TTE" />}
+
+        {/* Persetujuan (Approval) */}
         {(isAdmin || isOperator || isPimpinan) && (
           isCollapsedView ? (
             <NavLink to="/approval" className={navLinkClass(true)} title="Persetujuan (Approval)">
@@ -183,34 +261,27 @@ function Layout({ children }) {
               <button
                 type="button"
                 onClick={() => toggleMenu('approval')}
-                className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl cursor-pointer ${
-                  isApprovalActive
-                    ? 'bg-white/15 text-white font-bold border-l-3 border-gold'
-                    : 'text-white/70 hover:bg-white/10 hover:text-white'
-                }`}
+                className={parentBtnClass(isApprovalActive, openMenus.approval)}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <ShieldCheck size={18} className="shrink-0" />
                   <span className="truncate">
-                    {isOperator ? 'Verifikasi Usulan (TU)' : 'Persetujuan (Approval)'}
+                    {isOperator ? 'Verifikasi Usulan (TU)' : isPimpinan ? 'Pengesahan (Approval TTE)' : 'Persetujuan (Approval)'}
                   </span>
                 </div>
-                {openMenus.approval ? (
-                  <ChevronDown size={14} className="shrink-0 text-gold" />
-                ) : (
-                  <ChevronRight size={14} className="shrink-0 text-white/50" />
-                )}
+                <ChevronDown
+                  size={14}
+                  className={`shrink-0 transition-transform duration-200 ${
+                    openMenus.approval ? 'rotate-180 text-gold' : 'text-white/40'
+                  }`}
+                />
               </button>
 
               {openMenus.approval && (
-                <div className="pl-4 pr-1 py-1 space-y-1 border-l-2 border-white/10 ml-5 my-0.5">
+                <div className="pl-3.5 pr-1 py-1 space-y-1 border-l border-white/15 ml-5 my-0.5">
                   <Link
                     to="/approval?tab=servis"
-                    className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                      isApprovalActive && (currentTab === 'servis' || !currentTab)
-                        ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                    className={subLinkClass(isApprovalActive && (currentTab === 'servis' || !currentTab), 'border-amber-400')}
                   >
                     <Wrench size={14} className="shrink-0 text-amber-400" />
                     <span className="truncate">Pengajuan Servis</span>
@@ -218,11 +289,7 @@ function Layout({ children }) {
 
                   <Link
                     to="/approval?tab=mutasi"
-                    className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                      isApprovalActive && currentTab === 'mutasi'
-                        ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                    className={subLinkClass(isApprovalActive && currentTab === 'mutasi', 'border-emerald-400')}
                   >
                     <MapPin size={14} className="shrink-0 text-emerald-400" />
                     <span className="truncate">Mutasi Ruangan</span>
@@ -230,11 +297,7 @@ function Layout({ children }) {
 
                   <Link
                     to="/approval?tab=wasrik"
-                    className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                      isApprovalActive && currentTab === 'wasrik'
-                        ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                    className={subLinkClass(isApprovalActive && currentTab === 'wasrik', 'border-sky-400')}
                   >
                     <Laptop size={14} className="shrink-0 text-sky-400" />
                     <span className="truncate">Peminjaman Wasrik</span>
@@ -245,18 +308,10 @@ function Layout({ children }) {
           )
         )}
 
-        {/* 5. KARTU INVENTARIS RUANGAN (KIR) */}
-        {!isStaf && (
-          <NavLink to="/kir" className={navLinkClass(isCollapsedView)} title="Kartu Inventaris (KIR)">
-            <ClipboardList size={18} className="shrink-0" />
-            {!isCollapsedView && <span className="truncate">Kartu Inventaris (KIR)</span>}
-          </NavLink>
-        )}
-
-        {/* 6. PEMINJAMAN BMN (DROPDOWN) */}
-        {!isStaf && (
+        {/* Peminjaman Wasrik */}
+        {!isStaf && !isPimpinan && (
           isCollapsedView ? (
-            <NavLink to="/peminjaman-wasrik" className={navLinkClass(true)} title="Peminjaman BMN">
+            <NavLink to="/peminjaman-wasrik" className={navLinkClass(true)} title="Peminjaman Wasrik">
               <FileSpreadsheet size={18} className="shrink-0" />
             </NavLink>
           ) : (
@@ -264,47 +319,36 @@ function Layout({ children }) {
               <button
                 type="button"
                 onClick={() => toggleMenu('peminjaman')}
-                className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl cursor-pointer ${
-                  isPeminjamanActive
-                    ? 'bg-white/15 text-white font-bold border-l-3 border-gold'
-                    : 'text-white/70 hover:bg-white/10 hover:text-white'
-                }`}
+                className={parentBtnClass(isPeminjamanActive, openMenus.peminjaman)}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <FileSpreadsheet size={18} className="shrink-0" />
-                  <span className="truncate">Peminjaman BMN</span>
+                  <span className="truncate">Peminjaman Wasrik</span>
                 </div>
-                {openMenus.peminjaman ? (
-                  <ChevronDown size={14} className="shrink-0 text-gold" />
-                ) : (
-                  <ChevronRight size={14} className="shrink-0 text-white/50" />
-                )}
+                <ChevronDown
+                  size={14}
+                  className={`shrink-0 transition-transform duration-200 ${
+                    openMenus.peminjaman ? 'rotate-180 text-gold' : 'text-white/40'
+                  }`}
+                />
               </button>
 
               {openMenus.peminjaman && (
-                <div className="pl-4 pr-1 py-1 space-y-1 border-l-2 border-white/10 ml-5 my-0.5">
+                <div className="pl-3.5 pr-1 py-1 space-y-1 border-l border-white/15 ml-5 my-0.5">
                   <Link
                     to="/peminjaman-wasrik?tab=wasrik"
-                    className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                      isPeminjamanActive && (currentTab === 'wasrik' || !currentTab)
-                        ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                    className={subLinkClass(isPeminjamanActive && (currentTab === 'wasrik' || !currentTab), 'border-sky-400')}
                   >
                     <Laptop size={14} className="shrink-0 text-sky-400" />
-                    <span className="truncate">Wasrik / IT (SIPB)</span>
+                    <span className="truncate">Barang</span>
                   </Link>
 
                   <Link
                     to="/peminjaman-wasrik?tab=kendaraan"
-                    className={`flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg cursor-pointer ${
-                      isPeminjamanActive && currentTab === 'kendaraan'
-                        ? 'bg-white/15 text-white font-bold border-l-2 border-gold shadow-xs'
-                        : 'text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                    className={subLinkClass(isPeminjamanActive && currentTab === 'kendaraan', 'border-amber-400')}
                   >
                     <Car size={14} className="shrink-0 text-amber-400" />
-                    <span className="truncate">Kendaraan Dinas (BAST)</span>
+                    <span className="truncate">Kendaraan</span>
                   </Link>
                 </div>
               )}
@@ -312,43 +356,88 @@ function Layout({ children }) {
           )
         )}
 
-        {/* 7. PELACAKAN & BAST */}
-        {!isStaf && (
-          <NavLink to="/pelacakan" className={navLinkClass(isCollapsedView)} title="Pelacakan & BAST">
-            <History size={18} className="shrink-0" />
+        {/* Berita Acara (BAST) */}
+        {!isStaf && !isPimpinan && (
+          isCollapsedView ? (
+            <NavLink to="/pelacakan?tab=barang" className={navLinkClass(true)} title="Berita Acara (BAST)">
+              <ClipboardList size={18} className="shrink-0" />
+            </NavLink>
+          ) : (
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => toggleMenu('bast')}
+                className={parentBtnClass(isBastActive, openMenus.bast)}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <ClipboardList size={18} className="shrink-0" />
+                  <span className="truncate">Berita Acara (BAST)</span>
+                </div>
+                <ChevronDown
+                  size={14}
+                  className={`shrink-0 transition-transform duration-200 ${
+                    openMenus.bast ? 'rotate-180 text-gold' : 'text-white/40'
+                  }`}
+                />
+              </button>
+
+              {openMenus.bast && (
+                <div className="pl-3.5 pr-1 py-1 space-y-1 border-l border-white/15 ml-5 my-0.5">
+                  <Link
+                    to="/pelacakan?tab=barang"
+                    className={subLinkClass(isBastActive && (currentBastTab === 'barang' || !currentBastTab), 'border-sky-400')}
+                  >
+                    <Boxes size={14} className="shrink-0 text-sky-400" />
+                    <span className="truncate">Barang</span>
+                  </Link>
+
+                  <Link
+                    to="/pelacakan?tab=kendaraan"
+                    className={subLinkClass(isBastActive && currentBastTab === 'kendaraan', 'border-amber-400')}
+                  >
+                    <Car size={14} className="shrink-0 text-amber-400" />
+                    <span className="truncate">Kendaraan</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          )
+        )}
+
+        {/* Pengingat Servis Rutin & Pajak Kendaraan */}
+        {!isStaf && !isPimpinan && (
+          <NavLink to="/pemeliharaan-berkala" className={navLinkClass(isCollapsedView)} title="Pengingat Servis & Pajak">
+            <CalendarClock size={18} className="shrink-0" />
+            {!isCollapsedView && <span className="truncate">Pengingat Servis &amp; Pajak</span>}
+          </NavLink>
+        )}
+
+        {/* Renovasi & Pemeliharaan Aset */}
+        {!isStaf && !isPimpinan && (
+          <NavLink to="/renovasi" className={navLinkClass(isCollapsedView)} title="Pemeliharaan / Servis">
+            <Hammer size={18} className="shrink-0" />
             {!isCollapsedView && (
               <span className="truncate">
-                {isPimpinan ? 'Audit Jejak Mutasi' : 'Pelacakan & BAST'}
+                {isOperator ? 'Servis & Perbaikan' : 'Pemeliharaan / Servis'}
               </span>
             )}
           </NavLink>
         )}
 
-        {/* 8. DATA PEGAWAI (ADMIN & OPERATOR) */}
-        {(isAdmin || isOperator) && (
-          <NavLink to="/pegawai" className={navLinkClass(isCollapsedView)} title="Data Pegawai">
-            <UserCheck size={18} className="shrink-0" />
-            {!isCollapsedView && <span className="truncate">Data Pegawai</span>}
-          </NavLink>
-        )}
+        {/* ─── 4. GRUP AKUNTANSI & KEPATUHAN ─── */}
+        <SectionHeader label={isStaf ? 'Usulan Aset' : 'Akuntansi & Laporan'} />
 
-        {/* 9. KATEGORI & TARIF (ADMIN) */}
-        {isAdmin && (
-          <NavLink to="/kategori" className={navLinkClass(isCollapsedView)} title="Kategori & Tarif">
-            <Tags size={18} className="shrink-0" />
-            {!isCollapsedView && <span className="truncate">Kategori &amp; Tarif</span>}
-          </NavLink>
-        )}
+        {/* Penghapusan BMN */}
+        <NavLink to="/penghapusan" className={navLinkClass(isCollapsedView)} title="Penghapusan BMN">
+          <Trash2 size={18} className="shrink-0" />
+          {!isCollapsedView && (
+            <span className="truncate">
+              {isStaf ? 'Usulan Penghapusan BMN' : isPimpinan ? 'Penetapan SK Penghapusan' : 'Penghapusan BMN'}
+            </span>
+          )}
+        </NavLink>
 
-        {/* 10. MANAJEMEN PENGGUNA (ADMIN) */}
-        {isAdmin && (
-          <NavLink to="/users" className={navLinkClass(isCollapsedView)} title="Manajemen Pengguna">
-            <Users size={18} className="shrink-0" />
-            {!isCollapsedView && <span className="truncate">Manajemen Pengguna</span>}
-          </NavLink>
-        )}
-
-        {/* 10. PENYUSUTAN & NILAI BUKU */}
+        {/* Penyusutan & Nilai Buku */}
         {(isAdmin || isOperator || isPimpinan) && (
           <NavLink to="/penyusutan" className={navLinkClass(isCollapsedView)} title="Penyusutan">
             <TrendingDown size={18} className="shrink-0" />
@@ -360,23 +449,58 @@ function Layout({ children }) {
           </NavLink>
         )}
 
-        {/* 11. PEMELIHARAAN / SERVIS */}
+        {/* Laporan Resmi BMN */}
         {!isStaf && (
-          <NavLink to="/renovasi" className={navLinkClass(isCollapsedView)} title="Pemeliharaan / Servis">
-            <Hammer size={18} className="shrink-0" />
-            {!isCollapsedView && (
-              <span className="truncate">
-                {isOperator ? 'Servis & Perbaikan' : 'Pemeliharaan / Servis'}
-              </span>
-            )}
+          <NavLink to="/laporan" className={navLinkClass(isCollapsedView)} title="Laporan Resmi BMN">
+            <FileSpreadsheet size={18} className="shrink-0" />
+            {!isCollapsedView && <span className="truncate">Laporan Resmi BMN</span>}
           </NavLink>
+        )}
+
+        {/* ─── 5. GRUP ADMINISTRASI & SISTEM ─── */}
+        {(isAdmin || isOperator || isPimpinan) && (
+          <>
+            <SectionHeader label={isPimpinan ? 'Pengawasan & Audit' : 'Administrasi & Sistem'} />
+
+            {/* Data Pegawai */}
+            {(isAdmin || isOperator) && (
+              <NavLink to="/pegawai" className={navLinkClass(isCollapsedView)} title="Data Pegawai">
+                <UserCheck size={18} className="shrink-0" />
+                {!isCollapsedView && <span className="truncate">Data Pegawai</span>}
+              </NavLink>
+            )}
+
+            {/* Kategori & Tarif */}
+            {isAdmin && (
+              <NavLink to="/kategori" className={navLinkClass(isCollapsedView)} title="Kategori & Tarif">
+                <Tags size={18} className="shrink-0" />
+                {!isCollapsedView && <span className="truncate">Kategori &amp; Tarif</span>}
+              </NavLink>
+            )}
+
+            {/* Manajemen Pengguna */}
+            {isAdmin && (
+              <NavLink to="/users" className={navLinkClass(isCollapsedView)} title="Manajemen Pengguna">
+                <Users size={18} className="shrink-0" />
+                {!isCollapsedView && <span className="truncate">Manajemen Pengguna</span>}
+              </NavLink>
+            )}
+
+            {/* Jejak Audit Sistem */}
+            {(isAdmin || isPimpinan) && (
+              <NavLink to="/activity-logs" className={navLinkClass(isCollapsedView)} title="Log Aktivitas">
+                <History size={18} className="shrink-0" />
+                {!isCollapsedView && <span className="truncate">Jejak Audit Sistem</span>}
+              </NavLink>
+            )}
+          </>
         )}
       </nav>
     )
   }
 
   return (
-    <div className="min-h-screen bg-paper font-sans antialiased text-gray-900 selection:bg-amber-500 selection:text-white">
+    <div className="min-h-screen bg-paper font-sans antialiased text-gray-900 selection:bg-amber-500 selection:text-white w-full overflow-x-hidden">
       
       {/* ─── 1. MOBILE SLIDE-OVER DRAWER (Layar HP & Tablet < 1024px) ─── */}
       {mobileOpen && (
@@ -473,7 +597,7 @@ function Layout({ children }) {
       </aside>
 
       {/* ─── 3. MAIN PAGE CONTAINER (Dengan padding-left eksak di desktop) ─── */}
-      <div className={`transition-all duration-200 ease-in-out ${collapsed ? 'lg:pl-20' : 'lg:pl-64'} min-w-0 flex flex-col min-h-screen print:pl-0 print:min-h-0`}>
+      <div className={`transition-all duration-200 ease-in-out ${collapsed ? 'lg:pl-20' : 'lg:pl-64'} min-w-0 flex flex-col min-h-screen w-full overflow-x-hidden print:pl-0 print:min-h-0`}>
         
         {/* Topbar Header */}
         <header className="h-16 bg-white/95 backdrop-blur-md border-b border-gray-200/80 flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-20 shadow-2xs print:hidden">
@@ -499,6 +623,116 @@ function Layout({ children }) {
 
           {/* Right controls */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* 1. NOTIFICATION BELL DROPDOWN */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowNotifDropdown(!showNotifDropdown)}
+                className={`relative p-2 rounded-xl transition-all cursor-pointer ${
+                  showNotifDropdown
+                    ? 'bg-navy text-white shadow-xs'
+                    : 'text-gray-500 hover:text-navy hover:bg-gray-100'
+                }`}
+                title="Pusat Notifikasi & Alert BMN"
+              >
+                <Bell size={18} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-rose-600 text-white font-mono font-black text-[10px] rounded-full flex items-center justify-center px-1 border-2 border-white shadow-xs animate-pulse">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {/* DROPDOWN POPUP */}
+              {showNotifDropdown && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowNotifDropdown(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                    <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <Bell size={16} className="text-amber-400" />
+                        <h4 className="font-bold text-xs">Pusat Notifikasi BMN</h4>
+                        {unreadCount > 0 && (
+                          <span className="bg-rose-600 text-white text-[10px] font-bold px-2 py-0.2 rounded-full">
+                            {unreadCount} Baru
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={fetchNotifications}
+                        disabled={notifLoading}
+                        className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+                        title="Segarkan Notifikasi"
+                      >
+                        <RotateCw size={13} className={notifLoading ? 'animate-spin' : ''} />
+                      </button>
+                    </div>
+
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-8 text-center text-slate-400">
+                          <CheckCircle size={28} className="mx-auto text-emerald-500 mb-2 opacity-80" />
+                          <p className="text-xs font-semibold text-slate-700">Semua Terkendali</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Tidak ada permohonan tertunda atau alert yang memerlukan tindakan segera.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.map((notif) => {
+                          let badgeBg = 'bg-blue-50 text-blue-700 border-blue-200'
+                          if (notif.severity === 'urgent') {
+                            badgeBg = 'bg-rose-50 text-rose-700 border-rose-200'
+                          } else if (notif.severity === 'warning') {
+                            badgeBg = 'bg-amber-50 text-amber-700 border-amber-200'
+                          }
+
+                          return (
+                            <div
+                              key={notif.id}
+                              onClick={() => {
+                                setShowNotifDropdown(false)
+                                navigate(notif.url)
+                              }}
+                              className="p-3 hover:bg-slate-50 transition-colors cursor-pointer group text-left"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span
+                                  className={`inline-block text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded border ${badgeBg}`}
+                                >
+                                  {notif.type.replace('_', ' ')}
+                                </span>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {notif.time}
+                                </span>
+                              </div>
+                              <h5 className="font-bold text-xs text-slate-900 group-hover:text-navy mt-1 line-clamp-1">
+                                {notif.title}
+                              </h5>
+                              <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2 leading-snug">
+                                {notif.description}
+                              </p>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+
+                    {notifications.length > 0 && (
+                      <div className="p-2.5 bg-slate-50 border-t border-slate-100 text-center">
+                        <span className="text-[10px] text-slate-500">
+                          Klik notifikasi untuk membuka dokumen dan persetujuan terkait
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
             {/* Help Button */}
             <button
               type="button"

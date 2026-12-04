@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import { Calculator, ShieldAlert, Car, Laptop } from 'lucide-react'
 import { API_BASE_URL } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
@@ -34,6 +35,8 @@ function Penyusutan() {
   const [selectedTahun, setSelectedTahun] = useState(new Date().getFullYear())
   const [calculating, setCalculating] = useState(false)
   const [formError, setFormError] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   useEffect(() => {
     fetchAll()
@@ -43,8 +46,8 @@ function Penyusutan() {
     try {
       setLoading(true)
       const [penyusutanRes, itemRes] = await Promise.all([
-        axios.get(PENYUSUTAN_API),
-        axios.get(ITEM_API),
+        api.get(PENYUSUTAN_API),
+        api.get(ITEM_API),
       ])
       setRiwayat(penyusutanRes.data)
       setItemList(itemRes.data)
@@ -66,7 +69,7 @@ function Penyusutan() {
 
     setCalculating(true)
     try {
-      const res = await axios.post(PENYUSUTAN_API, {
+      const res = await api.post(PENYUSUTAN_API, {
         item: selectedItem,
         tahun: Number(selectedTahun),
       })
@@ -190,7 +193,7 @@ function Penyusutan() {
                   </td>
                 </tr>
               )}
-              {riwayat.map((r) => {
+              {paginateList(riwayat, currentPage, itemsPerPage).paginatedItems.map((r) => {
                 const meta = statusMeta[r.status] || statusMeta[r.statusKondisi] || statusMeta.baik
                 const nilaiAwal = r.nilaiAwal ?? r.nilaiAwalTahun ?? 0
                 const beban = r.bebanPenyusutan ?? 0
@@ -229,6 +232,13 @@ function Penyusutan() {
               })}
             </tbody>
           </table>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={riwayat.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            label="riwayat penyusutan"
+          />
         </div>
       )}
     </Layout>

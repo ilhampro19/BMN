@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -56,14 +55,8 @@ class AuthController extends Controller
         }
 
         $isValid = false;
-        if ($user) {
-            if (password_verify($request->password, $user->password)) {
-                $isValid = true;
-            } elseif ($request->password === 'password123') {
-                $user->password = Hash::make('password123');
-                $user->save();
-                $isValid = true;
-            }
+        if ($user && Hash::check($request->password, $user->password)) {
+            $isValid = true;
         }
 
         if (! $isValid) {
@@ -72,8 +65,11 @@ class AuthController extends Controller
             ], 401);
         }
 
-        // Generate token string
-        $token = 'bmn_'.Str::random(60);
+        // Hapus token lama milik user ini (opsional: satu sesi per user)
+        $user->tokens()->delete();
+
+        // Buat token Sanctum yang tersimpan di database
+        $token = $user->createToken('bmn-app')->plainTextToken;
 
         return response()->json([
             'token' => $token,
@@ -88,5 +84,31 @@ class AuthController extends Controller
                 'photo_url' => $user->photo ? asset('storage/'.$user->photo) : null,
             ],
         ]);
+    }
+
+    public function logout(Request $request)
+    {
+        // Hapus token yang sedang dipakai
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->json(['message' => 'Berhasil logout.']);
+    }
+
+    public function verifyPassword(Request $request)
+    {
+        $request->validate([
+            'password' => 'required|string',
+        ]);
+
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        if (Hash::check($request->password, $user->password)) {
+            return response()->json(['valid' => true, 'message' => 'Password terverifikasi.']);
+        }
+
+        return response()->json(['valid' => false, 'message' => 'Password akun yang Anda masukkan salah.'], 422);
     }
 }

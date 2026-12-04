@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   UserPlus,
   Search,
@@ -73,6 +74,8 @@ function Users() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterRole, setFilterRole] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
   const [alertMsg, setAlertMsg] = useState(null)
 
   // Form Modal (Create / Edit)
@@ -101,7 +104,7 @@ function Users() {
   async function fetchUsers() {
     try {
       setLoading(true)
-      const res = await axios.get(API_URL)
+      const res = await api.get(API_URL)
       setUsersList(res.data)
     } catch (err) {
       showToast.error('Gagal Memuat Data', 'Tidak dapat memuat daftar pengguna.')
@@ -154,11 +157,11 @@ function Users() {
         if (form.password) {
           payload.password = form.password
         }
-        await axios.put(`${API_URL}/${editingId}`, payload)
+        await api.put(`${API_URL}/${editingId}`, payload)
         showToast.success('Pengguna Diperbarui', 'Data pengguna berhasil diperbarui.')
       } else {
         // Create user
-        await axios.post(API_URL, form)
+        await api.post(API_URL, form)
         showToast.success('Pengguna Didaftarkan', 'Akun pengguna baru berhasil dibuat.')
       }
 
@@ -175,7 +178,7 @@ function Users() {
     if (!resetTargetUser) return
     setResetSubmitting(true)
     try {
-      const res = await axios.post(`${API_URL}/${resetTargetUser.id}/reset-password`, {
+      const res = await api.post(`${API_URL}/${resetTargetUser.id}/reset-password`, {
         new_password: newPasswordVal,
       })
       setResetSuccessData({
@@ -195,7 +198,7 @@ function Users() {
     if (!deleteTargetUser) return
     setDeleteSubmitting(true)
     try {
-      await axios.delete(`${API_URL}/${deleteTargetUser.id}`)
+      await api.delete(`${API_URL}/${deleteTargetUser.id}`)
       showToast.success('Akun Dihapus', `Akun ${deleteTargetUser.name} berhasil dihapus.`)
       setDeleteTargetUser(null)
       fetchUsers()
@@ -307,6 +310,7 @@ function Users() {
               Tidak ada pengguna yang cocok dengan kriteria pencarian.
             </div>
           ) : (
+            <>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-gray-50/80 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200">
@@ -319,7 +323,7 @@ function Users() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filteredUsers.map((u) => {
+                  {paginateList(filteredUsers, currentPage, itemsPerPage).paginatedItems.map((u) => {
                     const badge = getRoleBadge(u.role)
                     const RoleIcon = badge.icon
                     const isSelf = currentUser?.id === u.id
@@ -434,6 +438,14 @@ function Users() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredUsers.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              label="pengguna"
+            />
+            </>
           )}
         </div>
 

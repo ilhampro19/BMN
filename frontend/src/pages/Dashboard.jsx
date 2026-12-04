@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../components/Layout'
 import {
@@ -33,6 +33,9 @@ function Dashboard() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [items, setItems] = useState([])
+  const [alerts, setAlerts] = useState(null)
+  const [pendingPenghapusan, setPendingPenghapusan] = useState(0)
+  const [activeOpname, setActiveOpname] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -42,8 +45,18 @@ function Dashboard() {
   async function fetchItems() {
     try {
       setLoading(true)
-      const res = await axios.get(ITEM_API)
-      setItems(res.data)
+      const [resItems, resAlerts, resHapus, resOpname] = await Promise.all([
+        api.get(ITEM_API),
+        api.get('/jadwal-pemeliharaan/alerts').catch(() => ({ data: null })),
+        api.get('/penghapusan').catch(() => ({ data: [] })),
+        api.get('/stock-opname').catch(() => ({ data: [] })),
+      ])
+      setItems(resItems.data)
+      setAlerts(resAlerts?.data || null)
+      const pendingHapus = resHapus.data?.filter((h) => h.status !== 'selesai_dihapus')?.length || 0
+      setPendingPenghapusan(pendingHapus)
+      const opnameBerlangsung = resOpname.data?.find((o) => o.status === 'berlangsung')
+      setActiveOpname(opnameBerlangsung || null)
     } catch (err) {
       console.error('Gagal mengambil data dashboard', err)
     } finally {
@@ -196,6 +209,82 @@ function Dashboard() {
             </div>
           </div>
         </div>
+
+        {/* ─── GOVERNANCE & COMPLIANCE ALERTS RIBBON ─── */}
+        {(alerts?.total_wasrik_overdue > 0 || alerts?.total_pajak_kritis > 0 || activeOpname || pendingPenghapusan > 0) && (
+          <div className="space-y-2.5 print:hidden">
+            {/* Alert 1: Wasrik Overdue */}
+            {alerts?.total_wasrik_overdue > 0 && (
+              <div className="p-4 bg-rose-500/10 border border-rose-300 rounded-2xl flex items-center justify-between gap-4 text-rose-950 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <span className="p-2 bg-rose-600 text-white rounded-xl shrink-0">
+                    <AlertTriangle size={18} />
+                  </span>
+                  <div className="text-xs">
+                    <span className="font-bold text-rose-900">
+                      Perhatian: Terdapat {alerts.total_wasrik_overdue} peminjaman wasrik melewati batas tanggal kembali (Overdue)!
+                    </span>
+                    <p className="text-rose-700 mt-0.5">Segera minta pengembalian fisik atau perpanjang nomor surat tugas.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => navigate('/peminjaman-wasrik')}
+                  className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs shrink-0 cursor-pointer"
+                >
+                  Tinjau Wasrik &rarr;
+                </button>
+              </div>
+            )}
+
+            {/* Alert 2: Pajak Kendaraan Jatuh Tempo */}
+            {alerts?.total_pajak_kritis > 0 && (
+              <div className="p-4 bg-amber-500/10 border border-amber-300 rounded-2xl flex items-center justify-between gap-4 text-amber-950 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <span className="p-2 bg-amber-600 text-white rounded-xl shrink-0">
+                    <ShieldCheck size={18} />
+                  </span>
+                  <div className="text-xs">
+                    <span className="font-bold text-amber-900">
+                      Legalitas Kendaraan: Terdapat {alerts.total_pajak_kritis} unit kendaraan dinas yang pajak tahunannya kedaluwarsa atau mendekati jatuh tempo (&lt; 30 hari).
+                    </span>
+                    <p className="text-amber-800 mt-0.5">Koordinasikan perpanjangan PKB / STNK dengan Bagian Rumah Tangga.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => navigate('/pemeliharaan-berkala')}
+                  className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs shrink-0 cursor-pointer"
+                >
+                  Cek Pajak &rarr;
+                </button>
+              </div>
+            )}
+
+            {/* Alert 3: Sensus BMN Berlangsung */}
+            {activeOpname && (
+              <div className="p-4 bg-sky-500/10 border border-sky-300 rounded-2xl flex items-center justify-between gap-4 text-sky-950 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <span className="p-2 bg-sky-600 text-white rounded-xl shrink-0">
+                    <Laptop size={18} />
+                  </span>
+                  <div className="text-xs">
+                    <span className="font-bold text-sky-900">
+                      Sensus Fisik BMN Berlangsung: {activeOpname.judul_kegiatan} ({activeOpname.lokasi_ruangan}).
+                    </span>
+                    <p className="text-sky-700 mt-0.5">
+                      Progress: {activeOpname.total_sesuai} dari {activeOpname.total_target} barang telah diverifikasi fisik.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => navigate('/stock-opname')}
+                  className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs shrink-0 cursor-pointer"
+                >
+                  Buka Sensus &rarr;
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ─── MAGAZINE STAT BENTO GRID (Responsive: 1-2 col Mobile, 3 col Tablet, 5 col Laptop/TV) ─── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 2xl:gap-6">

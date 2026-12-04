@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import SearchableSelect from '@/components/ui/SearchableSelect'
@@ -25,7 +25,7 @@ function KIR() {
   async function fetchItems() {
     try {
       setLoading(true)
-      const res = await axios.get(ITEM_API)
+      const res = await api.get(ITEM_API)
       setItems(res.data)
       // Default pilih ruangan pertama jika ada
       const rooms = [...new Set(res.data.map((i) => i.lokasi_ruangan).filter(Boolean))]

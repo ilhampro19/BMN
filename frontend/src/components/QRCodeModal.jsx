@@ -28,6 +28,8 @@ function QRCodeModal({ item, onClose }) {
     switch (qrFormat) {
       case 'sakti_raw':
         return rawSakti
+      case 'url_web':
+        return `${window.location.origin}/cek-aset/${rawSakti}-${displayNup}`
       case 'sakti_nup':
         return `${rawSakti}-${displayNup}`
       case 'item_code':
@@ -137,6 +139,7 @@ function QRCodeModal({ item, onClose }) {
                   value={qrFormat}
                   onChange={(val) => setQrFormat(val)}
                   options={[
+                    { value: 'url_web', label: 'Tautan URL Publik (Scan HP Langsung Buka Kartu Aset)' },
                     { value: 'sakti_raw', label: `Hanya Nomor SAKTI (${rawSakti}) - Standar Fisik` },
                     { value: 'sakti_nup', label: `Nomor SAKTI + NUP (${rawSakti}-${displayNup})` },
                     { value: 'item_code', label: `Kode Barang (${item.itemCode})` },

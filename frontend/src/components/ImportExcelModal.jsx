@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import * as XLSX from 'xlsx'
 import { X, UploadCloud, Download, FileSpreadsheet, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -527,7 +527,7 @@ function ImportExcelModal({ isOpen, onClose, onSuccess, activeTab = 'umum', kate
     setError('')
 
     try {
-      const res = await axios.post(IMPORT_API, { items: parsedItems })
+      const res = await api.post(IMPORT_API, { items: parsedItems })
       setResultMsg(res.data.message || 'Impor data berhasil.')
       showToast.success('Impor BMN Berhasil', res.data.message || `${parsedItems.length} aset BMN berhasil diimpor.`)
       setTimeout(() => {

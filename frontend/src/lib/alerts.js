@@ -94,6 +94,10 @@ export const showAlert = {
   },
 }
 
+export const showConfirm = async (title, text, isDestructive = false) => {
+  return showAlert.confirm({ title, text, isDestructive })
+}
+
 // Sonner Toast Helper for non-blocking quick feedback
 export const showToast = {
   success: (message, description) => {

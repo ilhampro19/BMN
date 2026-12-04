@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import * as XLSX from 'xlsx'
 import { X, UploadCloud, Download, FileSpreadsheet, AlertCircle, CheckCircle2, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -195,7 +195,7 @@ export default function ImportPegawaiModal({ isOpen, onClose, onSuccess }) {
     setResultMsg('')
 
     try {
-      const res = await axios.post(IMPORT_API, { items: parsedItems })
+      const res = await api.post(IMPORT_API, { items: parsedItems })
       showToast.success('Import Berhasil', res.data.message || `${parsedItems.length} pegawai berhasil diimpor.`)
       setResultMsg(res.data.message || `Berhasil mengimpor ${parsedItems.length} data pegawai.`)
       setTimeout(() => {

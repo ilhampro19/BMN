@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use App\Models\KategoriItem;
+use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ItemController extends Controller
 {
@@ -75,6 +77,8 @@ class ItemController extends Controller
             'merk_tipe' => 'nullable|string|max:255',
             'nomor_seri' => 'nullable|string|max:100',
             'nomor_polisi' => 'nullable|string|max:50',
+            'jatuh_tempo_pajak_tahunan' => 'nullable|date',
+            'jatuh_tempo_stnk' => 'nullable|date',
             'no_rangka' => 'nullable|string|max:100',
             'no_mesin' => 'nullable|string|max:100',
             'warna' => 'nullable|string|max:100',
@@ -88,9 +92,40 @@ class ItemController extends Controller
             'lokasi_ruangan' => 'nullable|string|max:255',
             'unit_kerja' => 'nullable|string|max:255',
             'penanggung_jawab' => 'nullable|string|max:255',
+            'foto' => ['nullable', function ($attribute, $value, $fail) {
+                if (request()->hasFile($attribute)) {
+                    $file = request()->file($attribute);
+                    $allowedMimes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+                    if (! in_array($file->getMimeType(), $allowedMimes, true)) {
+                        $fail('File foto harus berupa gambar (JPEG, PNG, JPG, WEBP).');
+                    }
+                    if ($file->getSize() > 5 * 1024 * 1024) {
+                        $fail('Ukuran file foto tidak boleh melebihi 5MB.');
+                    }
+                }
+            }],
         ]);
 
         $kategoriId = $request->kategoriItem ?? $request->kategori_item_id;
+
+        $fotoPath = null;
+        if ($request->hasFile('foto')) {
+            $fotoPath = $request->file('foto')->store('items', 'public');
+        } elseif ($request->filled('foto')) {
+            $fotoData = $request->input('foto');
+            if (is_string($fotoData) && str_starts_with($fotoData, 'data:image')) {
+                @[$type, $data] = explode(';', $fotoData);
+                @[, $data] = explode(',', $data);
+                if ($data) {
+                    $decoded = base64_decode($data);
+                    $fileName = 'items/'.uniqid().'.jpg';
+                    Storage::disk('public')->put($fileName, $decoded);
+                    $fotoPath = $fileName;
+                }
+            } else {
+                $fotoPath = $fotoData;
+            }
+        }
 
         $item = Item::create([
             'kategori_item_id' => $kategoriId,
@@ -102,6 +137,8 @@ class ItemController extends Controller
             'merk_tipe' => $validated['merk_tipe'] ?? null,
             'nomor_seri' => $validated['nomor_seri'] ?? null,
             'nomor_polisi' => $validated['nomor_polisi'] ?? null,
+            'jatuh_tempo_pajak_tahunan' => $validated['jatuh_tempo_pajak_tahunan'] ?? null,
+            'jatuh_tempo_stnk' => $validated['jatuh_tempo_stnk'] ?? null,
             'no_rangka' => $validated['no_rangka'] ?? null,
             'no_mesin' => $validated['no_mesin'] ?? null,
             'warna' => $validated['warna'] ?? null,
@@ -115,9 +152,16 @@ class ItemController extends Controller
             'lokasi_ruangan' => $validated['lokasi_ruangan'] ?? null,
             'unit_kerja' => $validated['unit_kerja'] ?? 'Sekretariat Itjen',
             'penanggung_jawab' => $validated['penanggung_jawab'] ?? null,
+            'foto' => $fotoPath,
         ]);
 
         $item->load('kategoriItem');
+
+        ActivityLogger::log('CREATE', 'Barang', 'Menambahkan master barang BMN baru: '.$item->itemName.' (NUP: '.$item->nup.')', [
+            'item_id' => $item->id,
+            'kode_bmn' => $item->kode_bmn,
+            'lokasi' => $item->lokasi_ruangan,
+        ]);
 
         return response()->json($item, 201);
     }
@@ -127,10 +171,16 @@ class ItemController extends Controller
         $item = Item::with([
             'kategoriItem',
             'mutasiLokasis' => function ($query) {
-                $query->orderBy('tanggal_mutasi', 'desc');
+                $query->orderBy('tanggal_mutasi', 'desc')->orderBy('id', 'desc');
             },
             'peminjamanWasriks' => function ($query) {
-                $query->orderBy('tanggal_berangkat', 'desc');
+                $query->orderBy('tanggal_berangkat', 'desc')->orderBy('id', 'desc');
+            },
+            'pengajuanServises' => function ($query) {
+                $query->orderBy('id', 'desc');
+            },
+            'renovasis' => function ($query) {
+                $query->orderBy('id', 'desc');
             },
         ])->findOrFail($id);
 
@@ -152,6 +202,8 @@ class ItemController extends Controller
             'merk_tipe' => 'nullable|string|max:255',
             'nomor_seri' => 'nullable|string|max:100',
             'nomor_polisi' => 'nullable|string|max:50',
+            'jatuh_tempo_pajak_tahunan' => 'nullable|date',
+            'jatuh_tempo_stnk' => 'nullable|date',
             'no_rangka' => 'nullable|string|max:100',
             'no_mesin' => 'nullable|string|max:100',
             'warna' => 'nullable|string|max:100',
@@ -165,9 +217,41 @@ class ItemController extends Controller
             'lokasi_ruangan' => 'nullable|string|max:255',
             'unit_kerja' => 'nullable|string|max:255',
             'penanggung_jawab' => 'nullable|string|max:255',
+            'foto' => ['nullable', function ($attribute, $value, $fail) {
+                if (request()->hasFile($attribute)) {
+                    $file = request()->file($attribute);
+                    $allowedMimes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+                    if (! in_array($file->getMimeType(), $allowedMimes, true)) {
+                        $fail('File foto harus berupa gambar (JPEG, PNG, JPG, WEBP).');
+                    }
+                    if ($file->getSize() > 5 * 1024 * 1024) {
+                        $fail('Ukuran file foto tidak boleh melebihi 5MB.');
+                    }
+                }
+            }],
         ]);
 
         $kategoriId = $request->kategoriItem ?? $request->kategori_item_id ?? $item->kategori_item_id;
+
+        if ($request->hasFile('foto')) {
+            $item->foto = $request->file('foto')->store('items', 'public');
+        } elseif ($request->filled('foto')) {
+            $fotoData = $request->input('foto');
+            if (is_string($fotoData) && str_starts_with($fotoData, 'data:image')) {
+                @[$type, $data] = explode(';', $fotoData);
+                @[, $data] = explode(',', $data);
+                if ($data) {
+                    $decoded = base64_decode($data);
+                    $fileName = 'items/'.uniqid().'.jpg';
+                    Storage::disk('public')->put($fileName, $decoded);
+                    $item->foto = $fileName;
+                }
+            } elseif ($fotoData !== $item->foto) {
+                $item->foto = $fotoData;
+            }
+        } elseif ($request->has('foto') && is_null($request->input('foto'))) {
+            $item->foto = null;
+        }
 
         $item->update([
             'kategori_item_id' => $kategoriId,
@@ -179,6 +263,8 @@ class ItemController extends Controller
             'merk_tipe' => $validated['merk_tipe'] ?? $item->merk_tipe,
             'nomor_seri' => $validated['nomor_seri'] ?? $item->nomor_seri,
             'nomor_polisi' => $validated['nomor_polisi'] ?? $item->nomor_polisi,
+            'jatuh_tempo_pajak_tahunan' => array_key_exists('jatuh_tempo_pajak_tahunan', $validated) ? $validated['jatuh_tempo_pajak_tahunan'] : $item->jatuh_tempo_pajak_tahunan,
+            'jatuh_tempo_stnk' => array_key_exists('jatuh_tempo_stnk', $validated) ? $validated['jatuh_tempo_stnk'] : $item->jatuh_tempo_stnk,
             'no_rangka' => $validated['no_rangka'] ?? $item->no_rangka,
             'no_mesin' => $validated['no_mesin'] ?? $item->no_mesin,
             'warna' => $validated['warna'] ?? $item->warna,
@@ -196,13 +282,23 @@ class ItemController extends Controller
 
         $item->load('kategoriItem');
 
+        ActivityLogger::log('UPDATE', 'Barang', 'Memperbarui data master barang: '.$item->itemName.' (NUP: '.$item->nup.')', [
+            'item_id' => $item->id,
+            'lokasi_ruangan' => $item->lokasi_ruangan,
+            'kondisi' => $item->kondisi,
+        ]);
+
         return response()->json($item);
     }
 
     public function destroy($id)
     {
         $item = Item::findOrFail($id);
+        $itemName = $item->itemName;
+        $nup = $item->nup;
         $item->delete();
+
+        ActivityLogger::log('DELETE', 'Barang', 'Menghapus barang BMN: '.$itemName.' (NUP: '.$nup.')');
 
         return response()->json([
             'message' => 'Barang berhasil dihapus.',

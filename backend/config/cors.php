@@ -19,7 +19,9 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['*'],
+    'allowed_origins' => env('CORS_ALLOWED_ORIGINS')
+        ? array_map('trim', explode(',', env('CORS_ALLOWED_ORIGINS')))
+        : (env('FRONTEND_URL') ? [env('FRONTEND_URL')] : ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173']),
 
     'allowed_origins_patterns' => [],
 

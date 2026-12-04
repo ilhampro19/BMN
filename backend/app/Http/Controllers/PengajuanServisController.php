@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Item;
 use App\Models\PengajuanServis;
 use App\Models\Renovasi;
 use Illuminate\Http\Request;
@@ -42,6 +43,24 @@ class PengajuanServisController extends Controller
             'nomor_nota_dinas' => 'nullable|string|max:100',
             'estimasi_biaya' => 'nullable|numeric|min:0',
         ]);
+
+        // Jika memilih aset dari katalog, cek status penggunaan aset
+        if (! empty($validated['item_id'])) {
+            $itemCheck = Item::findOrFail($validated['item_id']);
+
+            $dipinjamStatuses = ['dipinjam_wasrik', 'dipinjam_kendaraan', 'dipinjam'];
+            if (in_array($itemCheck->status_penggunaan, $dipinjamStatuses)) {
+                return response()->json([
+                    'message' => 'Barang ini sedang dipinjam dan tidak dapat diajukan untuk servis.',
+                ], 422);
+            }
+
+            if ($itemCheck->status_penggunaan === 'dalam_perbaikan') {
+                return response()->json([
+                    'message' => 'Barang ini sudah dalam proses perbaikan/servis.',
+                ], 422);
+            }
+        }
 
         $pengajuan = PengajuanServis::create([
             'item_id' => $validated['item_id'] ?? null,

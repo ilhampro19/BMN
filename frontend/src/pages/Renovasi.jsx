@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
+import Pagination, { paginateList } from '@/components/ui/Pagination'
 import { Plus, Trash2, Wrench, CheckCircle2, TrendingUp, AlertCircle, X } from 'lucide-react'
 import { API_BASE_URL } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
@@ -36,6 +37,8 @@ function Renovasi() {
   const [form, setForm] = useState(emptyForm)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   useEffect(() => {
     fetchAll()
@@ -45,8 +48,8 @@ function Renovasi() {
     try {
       setLoading(true)
       const [renovasiRes, itemRes] = await Promise.all([
-        axios.get(RENOVASI_API),
-        axios.get(ITEM_API),
+        api.get(RENOVASI_API),
+        api.get(ITEM_API),
       ])
       setRenovasiList(renovasiRes.data)
       setItemList(itemRes.data)
@@ -88,7 +91,7 @@ function Renovasi() {
     }
 
     try {
-      await axios.post(RENOVASI_API, payload)
+      await api.post(RENOVASI_API, payload)
       await fetchAll()
       closeModal()
       showToast.success(
@@ -117,7 +120,7 @@ function Renovasi() {
     if (!confirmed) return
 
     try {
-      await axios.delete(`${RENOVASI_API}/${id}`)
+      await api.delete(`${RENOVASI_API}/${id}`)
       await fetchAll()
       showToast.success('Riwayat Renovasi Dihapus', 'Nilai perolehan aset telah dikembalikan.')
     } catch (err) {
@@ -194,6 +197,7 @@ function Renovasi() {
         {error && <p className="p-6 text-sm text-rust">{error}</p>}
 
         {!loading && !error && (
+          <>
           <table className="w-full">
             <thead>
               <tr className="bg-gray-50 border-b border-black/5">
@@ -214,7 +218,7 @@ function Renovasi() {
                   </td>
                 </tr>
               )}
-              {renovasiList.map((row) => (
+              {paginateList(renovasiList, currentPage, itemsPerPage).paginatedItems.map((row) => (
                 <tr key={row._id || row.id} className="border-b border-black/5 hover:bg-gray-50/50">
                   <td className="px-5 py-3.5 text-sm text-ink">{row.tanggal_renovasi}</td>
                   <td className="px-5 py-3.5 text-sm font-medium text-ink">
@@ -258,6 +262,14 @@ function Renovasi() {
               ))}
             </tbody>
           </table>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={renovasiList.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            label="riwayat pemeliharaan"
+          />
+        </>
         )}
       </div>
 

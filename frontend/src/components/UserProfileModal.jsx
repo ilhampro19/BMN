@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE_URL } from '../lib/api'
 import { showToast } from '../lib/alerts'
@@ -201,7 +201,7 @@ function UserProfileModal({ isOpen, onClose }) {
         formData.append('new_password', newPassword)
       }
 
-      const res = await axios.post(`${API_BASE_URL}/profile/update`, formData, {
+      const res = await api.post(`${API_BASE_URL}/profile/update`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
 

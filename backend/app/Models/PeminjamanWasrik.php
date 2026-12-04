@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class PeminjamanWasrik extends Model
@@ -36,11 +37,56 @@ class PeminjamanWasrik extends Model
         'mengetahui_jabatan',
         'catatan_approval',
         'approved_by',
+        'foto_kembali',
+        'tanggal_pengajuan_kembali',
+        'catatan_kembali',
+        'catatan_approval_kembali',
+        'approved_kembali_by',
     ];
 
     protected $casts = [
         'kelengkapan' => 'array',
+        'tanggal_pengajuan_kembali' => 'datetime',
+        'tanggal_berangkat' => 'date',
+        'tanggal_kembali' => 'date',
     ];
+
+    protected $appends = [
+        'foto_kembali_url',
+        'is_overdue',
+        'hari_terlambat',
+    ];
+
+    public function getFotoKembaliUrlAttribute(): ?string
+    {
+        if (! $this->foto_kembali) {
+            return null;
+        }
+
+        if (str_starts_with($this->foto_kembali, 'data:image/') || str_starts_with($this->foto_kembali, 'http://') || str_starts_with($this->foto_kembali, 'https://')) {
+            return $this->foto_kembali;
+        }
+
+        return asset('storage/'.$this->foto_kembali);
+    }
+
+    public function getIsOverdueAttribute(): bool
+    {
+        if ($this->status !== 'dipinjam' || ! $this->tanggal_kembali) {
+            return false;
+        }
+
+        return Carbon::now()->startOfDay()->gt(Carbon::parse($this->tanggal_kembali)->startOfDay());
+    }
+
+    public function getHariTerlambatAttribute(): int
+    {
+        if (! $this->is_overdue) {
+            return 0;
+        }
+
+        return (int) Carbon::parse($this->tanggal_kembali)->startOfDay()->diffInDays(Carbon::now()->startOfDay());
+    }
 
     public function toArray()
     {

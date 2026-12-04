@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
+import api from '../lib/api'
 import * as XLSX from 'xlsx'
 import Layout from '../components/Layout'
 import ImportPegawaiModal from '../components/ImportPegawaiModal'
@@ -78,7 +78,7 @@ export default function Pegawai() {
   async function fetchPegawai() {
     try {
       setLoading(true)
-      const res = await axios.get(PEGAWAI_API)
+      const res = await api.get(PEGAWAI_API)
       setPegawaiList(res.data)
     } catch (err) {
       setError('Gagal memuat data pegawai.')
@@ -139,10 +139,10 @@ export default function Pegawai() {
 
     try {
       if (editingId) {
-        await axios.put(`${PEGAWAI_API}/${editingId}`, payload)
+        await api.put(`${PEGAWAI_API}/${editingId}`, payload)
         showToast.success('Data Pegawai Diperbarui', `${form.nama} telah diperbarui.`)
       } else {
-        await axios.post(PEGAWAI_API, payload)
+        await api.post(PEGAWAI_API, payload)
         showToast.success('Pegawai Ditambahkan', `${form.nama} telah dicatat dalam master data pegawai.`)
       }
       await fetchPegawai()
@@ -167,7 +167,7 @@ export default function Pegawai() {
     if (!confirmed) return
 
     try {
-      await axios.delete(`${PEGAWAI_API}/${id}`)
+      await api.delete(`${PEGAWAI_API}/${id}`)
       await fetchPegawai()
       showToast.success('Pegawai Dihapus', `Data "${nama}" telah dihapus.`)
     } catch (err) {
