@@ -5,19 +5,13 @@ import { API_BASE_URL } from '../lib/api'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 import {
   Boxes,
-  QrCode,
   ShieldCheck,
   Building2,
   User,
   Search,
-  Calendar,
-  Laptop,
   Car,
   AlertTriangle,
-  CheckCircle2,
   MapPin,
-  Tag,
-  ArrowLeft,
 } from 'lucide-react'
 
 export default function PublicCekAset() {

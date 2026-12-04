@@ -1,6 +1,6 @@
-import { useEffect, useState, useId } from 'react'
+import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { X, Printer, QrCode as QrIcon, Settings2, Check, RefreshCw } from 'lucide-react'
+import { X, Printer, QrCode as QrIcon, Settings2 } from 'lucide-react'
 import SearchableSelect from './ui/SearchableSelect'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 

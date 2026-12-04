@@ -3,7 +3,6 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
 import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
@@ -13,27 +12,18 @@ import {
   Clock,
   X,
   Search,
-  Shield,
-  ArrowRight,
   Laptop,
   Car,
-  Calendar,
-  UserCheck,
   XCircle,
   AlertCircle,
   AlertTriangle,
   Download,
-  Key,
-  FileCheck2,
   Camera,
-  Image,
-  Eye,
-  UploadCloud,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { API_BASE_URL } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
-import { showAlert, showToast } from '../lib/alerts'
+import { showToast } from '../lib/alerts'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 
 const WASRIK_API = `${API_BASE_URL}/peminjaman-wasrik`
@@ -173,28 +163,11 @@ const emptyKendaraanForm = {
 
 function PeminjamanWasrik() {
   const { user } = useAuth()
-  const isAdmin = user?.role === 'admin'
   const isAuditor = user?.role === 'auditor'
-  const isOperator = user?.role === 'operator'
 
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const tabQuery = searchParams.get('tab')
-  const [activeTab, setActiveTab] = useState(tabQuery === 'kendaraan' ? 'kendaraan' : 'wasrik')
-
-  useEffect(() => {
-    const currentTab = searchParams.get('tab')
-    if (currentTab === 'kendaraan' || currentTab === 'wasrik') {
-      setActiveTab(currentTab)
-    } else if (!currentTab) {
-      setActiveTab('wasrik')
-    }
-  }, [searchParams])
-
-  function handleTabChange(tabKey) {
-    setActiveTab(tabKey)
-    setSearchParams({ tab: tabKey })
-    setSearch('')
-  }
+  const activeTab = tabQuery === 'kendaraan' ? 'kendaraan' : 'wasrik'
   const [loans, setLoans] = useState([])
   const [items, setItems] = useState([])
   const [pegawaiList, setPegawaiList] = useState([])
@@ -1321,9 +1294,9 @@ function PeminjamanWasrik() {
                       value={kondisiKembali}
                       onChange={(val) => setKondisiKembali(val)}
                       options={[
-                        { value: 'baik', label: '🟢 Baik (Lengkap & Berfungsi Normal)' },
-                        { value: 'evaluasi', label: '🟡 Evaluasi (Ada Baret/Kerusakan Ringan)' },
-                        { value: 'perhatian', label: '🔴 Perhatian (Perlu Servis Berat / Mogok)' },
+                        { value: 'baik', label: 'Baik (Lengkap & Berfungsi Normal)' },
+                        { value: 'evaluasi', label: 'Evaluasi (Ada Baret/Kerusakan Ringan)' },
+                        { value: 'perhatian', label: 'Perhatian (Perlu Servis Berat / Mogok)' },
                       ]}
                       placeholder="Pilih kondisi kembali..."
                       required

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import api from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE_URL } from '../lib/api'
@@ -31,11 +31,16 @@ import {
 
 function UserProfileModal({ isOpen, onClose }) {
   const { user, updateUserProfile } = useAuth()
+  if (!isOpen) return null
+  return <UserProfileModalContent key={user?.id || 'guest'} user={user} updateUserProfile={updateUserProfile} onClose={onClose} />
+}
+
+function UserProfileModalContent({ user, updateUserProfile, onClose }) {
   const fileInputRef = useRef(null)
 
   const [activeTab, setActiveTab] = useState('profile')
-  const [name, setName] = useState('')
-  const [unitKerja, setUnitKerja] = useState('')
+  const [name, setName] = useState(user?.name || '')
+  const [unitKerja, setUnitKerja] = useState(user?.unit_kerja || '')
 
   // Photo state
   const [photoFile, setPhotoFile] = useState(null)
@@ -54,25 +59,6 @@ function UserProfileModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-
-  // Sync state with current user whenever modal opens
-  useEffect(() => {
-    if (isOpen && user) {
-      setName(user.name || '')
-      setUnitKerja(user.unit_kerja || '')
-      setPhotoFile(null)
-      setPhotoPreview(null)
-      setRemovePhoto(false)
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
-      setError('')
-      setSuccess('')
-      setActiveTab('profile')
-    }
-  }, [isOpen, user])
-
-  if (!isOpen) return null
 
   function processFile(file) {
     if (!file) return

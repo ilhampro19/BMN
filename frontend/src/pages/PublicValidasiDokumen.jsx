@@ -7,16 +7,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   FileText,
-  Calendar,
-  User,
-  Building2,
-  CheckCircle2,
-  ExternalLink,
   Search,
-  ArrowLeft,
-  QrCode,
-  Laptop,
-  Car,
 } from 'lucide-react'
 
 export default function PublicValidasiDokumen() {

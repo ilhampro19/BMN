@@ -4,17 +4,14 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
 import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   Plus,
   Trash2,
   MapPin,
-  ArrowRight,
   Search,
   Building2,
-  UserCheck,
   Calendar,
   X,
   AlertCircle,
@@ -28,8 +25,6 @@ import {
   Car,
   Boxes,
   Camera,
-  Image,
-  Eye,
   Filter,
   RotateCcw,
 } from 'lucide-react'
@@ -45,7 +40,7 @@ const USERS_API = `${API_BASE_URL}/users`
 const PEGAWAI_API = `${API_BASE_URL}/pegawai`
 
 /** Helper untuk mengekstrak Kode Ruangan (contoh: L01.08.01) dan Nama Ruangan */
-export function parseRoomCodeAndName(roomStr) {
+function parseRoomCodeAndName(roomStr) {
   if (!roomStr) return { code: '-', name: 'Belum Ditentukan' }
   const trimmed = String(roomStr).trim()
   if (trimmed.includes(' - ')) {
@@ -88,7 +83,7 @@ function formatTanggalTerbilang(dateStr) {
 }
 
 /** Helper parsing tag jenis mutasi & kelengkapan dari kolom keterangan DB */
-export function parseMutasiKeterangan(rawKeterangan = '') {
+function parseMutasiKeterangan(rawKeterangan = '') {
   let jenisMutasi = null
   let kelengkapan = null
   let cleanKeterangan = rawKeterangan || ''
@@ -118,7 +113,7 @@ export function parseMutasiKeterangan(rawKeterangan = '') {
 }
 
 /** Helper menentukan Jenis Mutasi efektif (Penyerahan vs Pengembalian vs Mutasi Ruangan) */
-export function getEffectiveJenisMutasi(row) {
+function getEffectiveJenisMutasi(row) {
   const { jenisMutasi } = parseMutasiKeterangan(row?.keterangan)
   if (jenisMutasi) return jenisMutasi
 
@@ -144,7 +139,7 @@ export function getEffectiveJenisMutasi(row) {
 }
 
 /** Helper mengategorikan Jenis Barang: 'kendaraan' | 'laptop_tik' | 'barang_tetap' */
-export function getItemTypeCategory(item) {
+function getItemTypeCategory(item) {
   if (!item) return 'barang_tetap'
 
   const isVehicle =
@@ -182,7 +177,7 @@ function Pelacakan() {
   const isAdmin = user?.role === 'admin'
   const isPimpinan = user?.role === 'pimpinan'
 
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const activeTab = searchParams.get('tab') === 'kendaraan' ? 'kendaraan' : 'barang'
 
   const [mutasiList, setMutasiList] = useState([])
@@ -190,7 +185,6 @@ function Pelacakan() {
   const [userList, setUserList] = useState([])
   const [pegawaiList, setPegawaiList] = useState([]) // Full Pegawai objects for NIP & Jabatan
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [selectedJenis, setSelectedJenis] = useState('all') // 'all' | 'penyerahan' | 'pengembalian' | 'mutasi_ruangan'
   const [selectedStatus, setSelectedStatus] = useState('all')
@@ -259,8 +253,8 @@ function Pelacakan() {
       })
 
       setUserList(combinedPeople)
-    } catch (err) {
-      setError('Gagal memuat data pelacakan & mutasi')
+    } catch {
+      showToast.error('Gagal Memuat Data', 'Gagal memuat data pelacakan & mutasi')
     } finally {
       setLoading(false)
     }
@@ -393,14 +387,12 @@ function Pelacakan() {
     const category = getItemTypeCategory(item)
     const newJenis = category === 'barang_tetap' ? 'mutasi_ruangan' : 'penyerahan'
 
-    let defaultKelengkapan = form.kelengkapan
-    if (category === 'kendaraan') {
-      defaultKelengkapan = '1. Kunci Utama\n2. Helm\n3. STNK'
-    } else if (category === 'laptop_tik') {
-      defaultKelengkapan = '1 Unit charger'
-    } else {
-      defaultKelengkapan = 'KIR Ruangan'
-    }
+    const defaultKelengkapan =
+      category === 'kendaraan'
+        ? '1. Kunci Utama\n2. Helm\n3. STNK'
+        : category === 'laptop_tik'
+        ? '1 Unit charger'
+        : 'KIR Ruangan'
 
     setForm({
       ...form,
@@ -415,18 +407,14 @@ function Pelacakan() {
   // Handler saat mengubah Jenis Mutasi (Penyerahan vs Mutasi Ruangan)
   function handleJenisMutasiChange(jenis) {
     const category = getItemTypeCategory(selectedItem)
-    let nextKelengkapan = form.kelengkapan
+    let nextKelengkapan = 'KIR Ruangan'
 
     if (jenis === 'penyerahan') {
       if (category === 'kendaraan') {
         nextKelengkapan = '1. Kunci Utama\n2. Helm\n3. STNK'
       } else if (category === 'laptop_tik') {
         nextKelengkapan = '1 Unit charger'
-      } else {
-        nextKelengkapan = 'KIR Ruangan'
       }
-    } else {
-      nextKelengkapan = 'KIR Ruangan'
     }
 
     setForm({
@@ -452,10 +440,6 @@ function Pelacakan() {
       setSubmitting(false)
       return
     }
-
-    const tagJenis = `[${form.jenis_mutasi.toUpperCase()}]`
-    const kelengkapanStr = form.kelengkapan ? `[KELENGKAPAN: ${form.kelengkapan.replace(/\n/g, '; ')}]` : ''
-    const fullKeterangan = `${tagJenis}${kelengkapanStr} ${form.keterangan}`.trim()
 
     const formData = new FormData()
     formData.append('item_id', Number(form.item_id))

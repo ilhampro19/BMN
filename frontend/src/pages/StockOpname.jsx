@@ -1,28 +1,23 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import SearchableSelect from '@/components/ui/SearchableSelect'
 import { showToast, showConfirm } from '../lib/alerts'
 import { useAuth } from '../context/AuthContext'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 import {
   ScanLine,
   Plus,
-  Search,
   CheckCircle2,
   AlertCircle,
   HelpCircle,
   Check,
   X,
   Printer,
-  Calendar,
   Layers,
-  ArrowRight,
   ClipboardCheck,
   Building2,
-  User,
   Trash2,
 } from 'lucide-react'
 
@@ -33,7 +28,6 @@ export default function StockOpname() {
 
   const [opnameList, setOpnameList] = useState([])
   const [selectedOpname, setSelectedOpname] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [filterStatus, setFilterStatus] = useState('all')
 
   // Modals
@@ -57,46 +51,56 @@ export default function StockOpname() {
     catatan: '',
   })
 
-  useEffect(() => {
-    fetchOpnameList()
-    fetchRooms()
-  }, [])
-
-  async function fetchOpnameList() {
-    try {
-      setLoading(true)
-      const res = await api.get('/stock-opname')
-      setOpnameList(res.data)
-      if (res.data.length > 0 && !selectedOpname) {
-        // Ambil detail opname pertama yang sedang berlangsung
-        const active = res.data.find((o) => o.status === 'berlangsung') || res.data[0]
-        loadOpnameDetail(active.id)
-      }
-    } catch (err) {
-      showToast.error('Gagal Memuat Sensus', 'Tidak dapat mengambil daftar kegiatan stock opname.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function fetchRooms() {
-    try {
-      const res = await api.get('/item')
-      const uniqueRooms = Array.from(new Set(res.data.map((i) => i.lokasi_ruangan).filter(Boolean)))
-      setRooms(uniqueRooms)
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  async function loadOpnameDetail(id) {
+  const loadOpnameDetail = useCallback(async (id) => {
     try {
       const res = await api.get(`/stock-opname/${id}`)
       setSelectedOpname(res.data)
-    } catch (err) {
+    } catch {
       showToast.error('Gagal Memuat Detail', 'Tidak dapat mengambil data rincian opname.')
     }
-  }
+  }, [])
+
+  const fetchOpnameList = useCallback(async () => {
+    try {
+      const res = await api.get('/stock-opname')
+      setOpnameList(res.data)
+      if (res.data.length > 0) {
+        setSelectedOpname((current) => {
+          if (!current) {
+            const active = res.data.find((o) => o.status === 'berlangsung') || res.data[0]
+            loadOpnameDetail(active.id)
+          }
+          return current
+        })
+      }
+    } catch {
+      showToast.error('Gagal Memuat Sensus', 'Tidak dapat mengambil daftar kegiatan stock opname.')
+    }
+  }, [loadOpnameDetail])
+
+  useEffect(() => {
+    let active = true
+    async function init() {
+      try {
+        const [opnameRes, itemsRes] = await Promise.all([
+          api.get('/stock-opname'),
+          api.get('/item'),
+        ])
+        if (!active) return
+        setOpnameList(opnameRes.data)
+        const uniqueRooms = Array.from(new Set(itemsRes.data.map((i) => i.lokasi_ruangan).filter(Boolean)))
+        setRooms(uniqueRooms)
+        if (opnameRes.data.length > 0) {
+          const firstActive = opnameRes.data.find((o) => o.status === 'berlangsung') || opnameRes.data[0]
+          loadOpnameDetail(firstActive.id)
+        }
+      } catch {
+        if (active) showToast.error('Gagal Memuat Sensus', 'Tidak dapat mengambil daftar kegiatan stock opname.')
+      }
+    }
+    init()
+    return () => { active = false }
+  }, [loadOpnameDetail])
 
   async function handleCreateOpname(e) {
     e.preventDefault()
@@ -473,7 +477,6 @@ export default function StockOpname() {
                           </tr>
                         ) : (
                           filteredDetails.map((det) => {
-                            const isVerified = det.status_verifikasi !== 'belum_diverifikasi'
                             return (
                               <tr key={det.id} className="hover:bg-slate-50/80 transition-colors">
                                 <td className="py-2.5 px-4">

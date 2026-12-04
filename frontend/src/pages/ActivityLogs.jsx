@@ -1,20 +1,14 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import Pagination, { paginateList } from '@/components/ui/Pagination'
 import { showToast } from '../lib/alerts'
-import { useAuth } from '../context/AuthContext'
 import {
   History,
   Search,
-  Filter,
-  ShieldCheck,
-  User,
-  Clock,
   Terminal,
   Activity,
-  Calendar,
   X,
   Code,
 } from 'lucide-react'
@@ -30,7 +24,6 @@ const actionColors = {
 }
 
 export default function ActivityLogs() {
-  const { user } = useAuth()
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -42,12 +35,7 @@ export default function ActivityLogs() {
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 10
 
-  useEffect(() => {
-    setCurrentPage(1)
-    fetchLogs()
-  }, [selectedModule, selectedAction])
-
-  async function fetchLogs() {
+  const fetchLogs = useCallback(async () => {
     try {
       setLoading(true)
       const params = {}
@@ -56,12 +44,35 @@ export default function ActivityLogs() {
 
       const res = await api.get('/activity-logs', { params })
       setLogs(res.data)
-    } catch (err) {
+      setCurrentPage(1)
+    } catch {
       showToast.error('Gagal Memuat Log', 'Tidak dapat mengambil jejak audit aktivitas.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [selectedModule, selectedAction])
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        const params = {}
+        if (selectedModule !== 'ALL') params.module = selectedModule
+        if (selectedAction !== 'ALL') params.action = selectedAction
+        const res = await api.get('/activity-logs', { params })
+        if (active) {
+          setLogs(res.data)
+          setCurrentPage(1)
+        }
+      } catch {
+        if (active) showToast.error('Gagal Memuat Log', 'Tidak dapat mengambil jejak audit aktivitas.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => { active = false }
+  }, [selectedModule, selectedAction])
 
   const filteredLogs = logs.filter((log) => {
     if (!search) return true

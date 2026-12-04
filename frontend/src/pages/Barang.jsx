@@ -17,7 +17,6 @@ import {
   MapPin,
   QrCode as QrIcon,
   Building2,
-  UserCheck,
   Laptop,
   Car,
   Clock,
@@ -29,8 +28,6 @@ import {
   CheckCircle2,
   AlertCircle,
   PackagePlus,
-  ShieldCheck,
-  Tag,
   History,
   Lock,
   KeyRound,
@@ -119,29 +116,12 @@ function Barang() {
   const isPimpinan = user?.role === 'pimpinan'
 
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const tabQuery = searchParams.get('tab')
-  const [activeTab, setActiveTab] = useState(tabQuery === 'kendaraan' ? 'kendaraan' : 'umum')
+  const activeTab = tabQuery === 'kendaraan' ? 'kendaraan' : 'umum'
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 10
 
-  useEffect(() => {
-    const currentTab = searchParams.get('tab')
-    if (currentTab === 'kendaraan' || currentTab === 'umum') {
-      setActiveTab(currentTab)
-    } else if (!currentTab) {
-      setActiveTab('umum')
-    }
-  }, [searchParams])
-
-  function handleTabChange(tabKey) {
-    setActiveTab(tabKey)
-    setSearchParams({ tab: tabKey })
-    setSearch('')
-    setFilterJenisKendaraan('semua')
-    setFilterKondisiKendaraan('semua')
-    setFilterStatusKendaraan('semua')
-  }
   const [itemList, setItemList] = useState([])
   const [kategoriList, setKategoriList] = useState([])
   const [userList, setUserList] = useState([])
@@ -222,7 +202,7 @@ function Barang() {
       })
 
       setUserList(combinedPeople)
-    } catch (err) {
+    } catch {
       setError('Gagal memuat data barang')
     } finally {
       setLoading(false)
@@ -391,7 +371,7 @@ function Barang() {
     try {
       const res = await api.get(`${ITEM_API}/${item._id || item.id}`)
       setHistoryModalItem(res.data)
-    } catch (err) {
+    } catch {
       // Jika request detail gagal, tetap gunakan item yang sudah ada di state
     } finally {
       setHistoryLoading(false)
@@ -481,14 +461,6 @@ function Barang() {
 
   function formatRupiah(num) {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num || 0)
-  }
-
-  function hitungPersenUmur(item) {
-    const umurEkonomis = item.kategoriItem?.umurEkonomisTahun
-    if (!umurEkonomis) return 0
-    const tahunSekarang = new Date().getFullYear()
-    const umurAset = Math.max(0, tahunSekarang - item.tahunPerolehan)
-    return Math.min(Math.round((umurAset / umurEkonomis) * 100), 100)
   }
 
   function getSisaHariInfo(tanggalKembali, status) {
@@ -863,10 +835,10 @@ function Barang() {
                 onChange={(val) => setFilterJenisKendaraan(val)}
                 options={[
                   { value: 'semua', label: 'Semua Jenis Kendaraan' },
-                  { value: 'Sepeda Motor', label: '🛵 Sepeda Motor' },
-                  { value: 'Mobil Dinas Operasional', label: '🚗 Mobil Dinas Operasional' },
-                  { value: 'Mobil Jabatan', label: '🚙 Mobil Jabatan' },
-                  { value: 'Minibus / Bus', label: '🚌 Minibus / Bus' },
+                  { value: 'Sepeda Motor', label: 'Sepeda Motor' },
+                  { value: 'Mobil Dinas Operasional', label: 'Mobil Dinas Operasional' },
+                  { value: 'Mobil Jabatan', label: 'Mobil Jabatan' },
+                  { value: 'Minibus / Bus', label: 'Minibus / Bus' },
                 ]}
                 placeholder="Jenis Kendaraan..."
               />
@@ -878,9 +850,9 @@ function Barang() {
                 onChange={(val) => setFilterKondisiKendaraan(val)}
                 options={[
                   { value: 'semua', label: 'Semua Kondisi' },
-                  { value: 'baik', label: '🟢 Kondisi Baik' },
-                  { value: 'evaluasi', label: '🟡 Perlu Servis' },
-                  { value: 'perhatian', label: '🔴 Rusak Berat' },
+                  { value: 'baik', label: 'Kondisi Baik' },
+                  { value: 'evaluasi', label: 'Perlu Servis' },
+                  { value: 'perhatian', label: 'Rusak Berat' },
                 ]}
                 placeholder="Kondisi Fisik..."
               />
@@ -910,8 +882,8 @@ function Barang() {
               onChange={(val) => setFilterSifat(val)}
               options={[
                 { value: 'Semua Sifat Aset', label: 'Semua Sifat Aset' },
-                { value: 'terikat_ruangan', label: '🏢 Terikat Ruangan' },
-                { value: 'bergerak', label: '💻 Aset Bergerak (Mobile)' },
+                { value: 'terikat_ruangan', label: 'Terikat Ruangan' },
+                { value: 'bergerak', label: 'Aset Bergerak (Mobile)' },
               ]}
               placeholder="Filter Sifat Aset..."
             />
@@ -1043,7 +1015,8 @@ function Barang() {
                                 </div>
                               )}
                               <div className="text-[10px] text-ink/60 font-medium mt-1 flex items-center gap-1">
-                                {isMotor ? '🛵' : '🚗'} {item.jenis_kendaraan || (isMotor ? 'Sepeda Motor' : 'Mobil Dinas')}
+                                <Car size={11} className="shrink-0 text-ink/50" />
+                                {item.jenis_kendaraan || (isMotor ? 'Sepeda Motor' : 'Mobil Dinas')}
                               </div>
                             </td>
                             <td className="px-4 py-3.5">
@@ -1215,11 +1188,11 @@ function Barang() {
                                 <span className="font-semibold text-navy text-[11px]">{item.unit_kerja || 'Sekretariat Itjen'}</span>
                                 {item.sifat_aset === 'bergerak' ? (
                                   <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                                    💻 Bergerak
+                                    <Laptop size={10} /> Bergerak
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[9px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                                    🏢 Terikat Ruang
+                                    <Building2 size={10} /> Terikat Ruang
                                   </span>
                                 )}
                               </div>
@@ -1489,10 +1462,10 @@ function Barang() {
                               })
                             }}
                             options={[
-                              { value: 'Sepeda Motor', label: '🛵 Sepeda Motor' },
-                              { value: 'Mobil Dinas Operasional', label: '🚗 Mobil Dinas Operasional' },
-                              { value: 'Mobil Jabatan', label: '🚙 Mobil Jabatan' },
-                              { value: 'Minibus / Bus', label: '🚌 Minibus / Bus' },
+                              { value: 'Sepeda Motor', label: 'Sepeda Motor' },
+                              { value: 'Mobil Dinas Operasional', label: 'Mobil Dinas Operasional' },
+                              { value: 'Mobil Jabatan', label: 'Mobil Jabatan' },
+                              { value: 'Minibus / Bus', label: 'Minibus / Bus' },
                             ]}
                             required
                           />
@@ -1835,11 +1808,11 @@ function Barang() {
                             value={form.lokasi_ruangan}
                             onChange={(val) => setForm({ ...form, lokasi_ruangan: val })}
                             options={[
-                              { value: 'Pool Kendaraan Dinas Gedung B', label: '🚗 Pool Kendaraan Dinas Gedung B' },
-                              { value: 'Garasi Subbag Rumah Tangga', label: '🏢 Garasi Subbag Rumah Tangga' },
-                              { value: 'Parkir Khusus Pimpinan Lt. 1', label: '🅿️ Parkir Khusus Pimpinan Lt. 1' },
-                              { value: 'Pool Kendaraan Inspektorat Wilayah', label: '🚗 Pool Kendaraan Inspektorat Wilayah' },
-                              { value: 'Area Parkir Luar Barat', label: '🅿️ Area Parkir Luar Barat' },
+                              { value: 'Pool Kendaraan Dinas Gedung B', label: 'Pool Kendaraan Dinas Gedung B' },
+                              { value: 'Garasi Subbag Rumah Tangga', label: 'Garasi Subbag Rumah Tangga' },
+                              { value: 'Parkir Khusus Pimpinan Lt. 1', label: 'Parkir Khusus Pimpinan Lt. 1' },
+                              { value: 'Pool Kendaraan Inspektorat Wilayah', label: 'Pool Kendaraan Inspektorat Wilayah' },
+                              { value: 'Area Parkir Luar Barat', label: 'Area Parkir Luar Barat' },
                             ]}
                             placeholder="Pilih Lokasi Pool..."
                             required
@@ -1871,9 +1844,9 @@ function Barang() {
                               value={form.kondisi}
                               onChange={(val) => setForm({ ...form, kondisi: val })}
                               options={[
-                                { value: 'baik', label: '🟢 Baik (Siap Operasional)' },
-                                { value: 'evaluasi', label: '🟡 Evaluasi (Perlu Servis)' },
-                                { value: 'perhatian', label: '🔴 Perhatian (Rusak Berat)' },
+                                { value: 'baik', label: 'Baik (Siap Operasional)' },
+                                { value: 'evaluasi', label: 'Evaluasi (Perlu Servis)' },
+                                { value: 'perhatian', label: 'Perhatian (Rusak Berat)' },
                               ]}
                               placeholder="Kondisi Fisik"
                             />
@@ -2140,7 +2113,7 @@ function Barang() {
                               }`}
                             >
                               <div className="flex items-center gap-2 font-bold text-xs text-navy">
-                                <span>🏢</span> Terikat Ruangan (Stasioner)
+                                <Building2 size={14} className="shrink-0" /> Terikat Ruangan (Stasioner)
                               </div>
                               <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                                 Aset tetap di ruangan (Mebel, AC, Meja, Lemari). Masuk lembar KIR ruangan.
@@ -2163,7 +2136,7 @@ function Barang() {
                               }`}
                             >
                               <div className="flex items-center gap-2 font-bold text-xs text-navy">
-                                <span>💻</span> Aset Bergerak (Mobile Pegawai)
+                                <Laptop size={14} className="shrink-0" /> Aset Bergerak (Mobile Pegawai)
                               </div>
                               <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                                 Aset dibawa pegawai (Laptop, Tablet, Kamera). Tidak terikat satu ruangan fisik.
@@ -2182,10 +2155,10 @@ function Barang() {
                               value={form.lokasi_ruangan}
                               onChange={(val) => setForm({ ...form, lokasi_ruangan: val })}
                               options={[
-                                { value: 'Dibawa Pegawai (Mobile)', label: '🏃 Dibawa Pegawai (Mobile / WFH / Dinas Luar)' },
+                                { value: 'Dibawa Pegawai (Mobile)', label: 'Dibawa Pegawai (Mobile / WFH / Dinas Luar)' },
                                 ...RUANGAN_GEDUNG_ITJEN.map((r) => ({
                                   value: r,
-                                  label: `🏢 ${r} (Disimpan di Kantor)`,
+                                  label: `${r} (Disimpan di Kantor)`,
                                 })),
                               ]}
                               placeholder="Pilih lokasi atau Dibawa Pegawai..."
@@ -2216,9 +2189,9 @@ function Barang() {
                               value={form.kondisi}
                               onChange={(val) => setForm({ ...form, kondisi: val })}
                               options={[
-                                { value: 'baik', label: '🟢 Baik (Siap Operasional)' },
-                                { value: 'evaluasi', label: '🟡 Evaluasi (Perlu Servis)' },
-                                { value: 'perhatian', label: '🔴 Perhatian (Kritis)' },
+                                { value: 'baik', label: 'Baik (Siap Operasional)' },
+                                { value: 'evaluasi', label: 'Evaluasi (Perlu Servis)' },
+                                { value: 'perhatian', label: 'Perhatian (Kritis)' },
                               ]}
                               placeholder="Pilih Kondisi..."
                             />

@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import { API_BASE_URL } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
-import { showAlert, showToast } from '../lib/alerts'
+import { showToast } from '../lib/alerts'
 
 const API_URL = `${API_BASE_URL}/users`
 
@@ -106,16 +106,11 @@ function Users() {
       setLoading(true)
       const res = await api.get(API_URL)
       setUsersList(res.data)
-    } catch (err) {
+    } catch {
       showToast.error('Gagal Memuat Data', 'Tidak dapat memuat daftar pengguna.')
     } finally {
       setLoading(false)
     }
-  }
-
-  function showInlineAlert(type, text) {
-    setAlertMsg({ type, text })
-    setTimeout(() => setAlertMsg(null), 4000)
   }
 
   function openCreateModal() {

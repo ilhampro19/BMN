@@ -13,7 +13,6 @@ import {
   Plus,
   Search,
   CheckCircle,
-  XCircle,
   FileText,
   Printer,
   Calendar,
@@ -54,7 +53,6 @@ export default function Penghapusan() {
   const isAdmin = user?.role === 'admin'
   const isOperator = user?.role === 'operator'
   const isPimpinan = user?.role === 'pimpinan'
-  const isStaf = user?.role === 'staf'
 
   const [activeTab, setActiveTab] = useState('usulan') // 'usulan' | 'arsip'
   const [dataList, setDataList] = useState([])
@@ -111,7 +109,7 @@ export default function Penghapusan() {
       setDataList(resHapus.data)
       // Hanya barang aktif yang belum dihapus permanen
       setItemList(resItems.data.filter((i) => i.status_penggunaan !== 'dihapuskan'))
-    } catch (err) {
+    } catch {
       showToast.error('Gagal Memuat Data', 'Tidak dapat mengambil daftar penghapusan aset.')
     } finally {
       setLoading(false)

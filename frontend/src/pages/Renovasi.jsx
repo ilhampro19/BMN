@@ -3,7 +3,6 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import SearchableSelect from '@/components/ui/SearchableSelect'
 import Pagination, { paginateList } from '@/components/ui/Pagination'
 import { Plus, Trash2, Wrench, CheckCircle2, TrendingUp, AlertCircle, X } from 'lucide-react'
@@ -53,7 +52,7 @@ function Renovasi() {
       ])
       setRenovasiList(renovasiRes.data)
       setItemList(itemRes.data)
-    } catch (err) {
+    } catch {
       setError('Gagal memuat data renovasi')
     } finally {
       setLoading(false)

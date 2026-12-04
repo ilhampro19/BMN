@@ -28,20 +28,37 @@ import {
   CalendarClock,
   Bell,
   RotateCw,
-  AlertCircle,
+  CheckCircle,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import api from '../lib/api'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 import UserProfileModal from './UserProfileModal'
+
+function SectionHeader({ label, isCollapsedView }) {
+  if (isCollapsedView) {
+    return <div className="my-2 border-t border-white/10" />
+  }
+  return (
+    <div className="pt-3 pb-1 px-3.5">
+      <p className="text-[10px] font-bold text-white/35 uppercase tracking-wider font-mono">
+        {label}
+      </p>
+    </div>
+  )
+}
 
 function Layout({ children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [mobileOpenKey, setMobileOpenKey] = useState(null)
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
+
+  const mobileOpen = mobileOpenKey === location.key
+  const setMobileOpen = (open) => setMobileOpenKey(open ? location.key : null)
 
   // Notification Bell States
   const [notifications, setNotifications] = useState([])
@@ -59,42 +76,35 @@ function Layout({ children }) {
       const res = await api.get('/notifications')
       setNotifications(res.data?.notifications || [])
       setUnreadCount(res.data?.total_unread || 0)
-    } catch (err) {
+    } catch {
       // Abaikan jika unauthenticated atau sedang redirect
     } finally {
       setNotifLoading(false)
     }
   }
 
-  // State to track open/expanded dropdowns in sidebar (only active page is open by default)
-  const [openMenus, setOpenMenus] = useState({
-    barang: false,
-    approval: false,
-    peminjaman: false,
-    bast: false,
-  })
+  const [menuOverride, setMenuOverride] = useState({ path: location.pathname, overrides: {} })
+  const activeOverrides = menuOverride.path === location.pathname ? menuOverride.overrides : {}
 
-  // Synchronize openMenus with current path (accordion mode: only open the active page's dropdown)
-  useEffect(() => {
-    const path = location.pathname
-    setOpenMenus({
-      barang: path === '/barang',
-      approval: path === '/approval',
-      peminjaman: path.startsWith('/peminjaman'),
-      bast: path === '/pelacakan',
-    })
-  }, [location.pathname])
-
-  // Auto-close mobile drawer on route change
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [location.pathname, location.search])
+  const path = location.pathname
+  const openMenus = {
+    barang: activeOverrides.barang ?? (path === '/barang'),
+    approval: activeOverrides.approval ?? (path === '/approval'),
+    peminjaman: activeOverrides.peminjaman ?? path.startsWith('/peminjaman'),
+    bast: activeOverrides.bast ?? (path === '/pelacakan'),
+  }
 
   function toggleMenu(menuKey) {
-    setOpenMenus((prev) => ({
-      ...prev,
-      [menuKey]: !prev[menuKey],
-    }))
+    setMenuOverride((prev) => {
+      const base = prev.path === path ? prev.overrides : {}
+      const current = base[menuKey] ?? (
+        menuKey === 'barang' ? path === '/barang'
+          : menuKey === 'approval' ? path === '/approval'
+          : menuKey === 'peminjaman' ? path.startsWith('/peminjaman')
+          : path === '/pelacakan'
+      )
+      return { path, overrides: { ...base, [menuKey]: !current } }
+    })
   }
 
   function handleLogout() {
@@ -114,7 +124,7 @@ function Layout({ children }) {
         : 'text-white/70 hover:bg-white/10 hover:text-white'
     }`
 
-  const NavContent = ({ isCollapsedView = false }) => {
+  const renderNavContent = (isCollapsedView = false) => {
     const isBarangActive = location.pathname === '/barang'
     const isApprovalActive = location.pathname === '/approval'
     const isPeminjamanActive = location.pathname.startsWith('/peminjaman')
@@ -140,21 +150,9 @@ function Layout({ children }) {
           : 'text-white/65 hover:bg-white/10 hover:text-white font-medium'
       }`
 
-    const SectionHeader = ({ label }) =>
-      !isCollapsedView ? (
-        <div className="pt-3 pb-1 px-3.5">
-          <p className="text-[10px] font-bold text-white/35 uppercase tracking-wider font-mono">
-            {label}
-          </p>
-        </div>
-      ) : (
-        <div className="my-2 border-t border-white/10" />
-      )
-
     return (
       <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto sidebar-scrollbar">
-        {/* ─── 1. GRUP MENU UTAMA ─── */}
-        <SectionHeader label="Menu Utama" />
+        <SectionHeader label="Menu Utama" isCollapsedView={isCollapsedView} />
 
         {/* Dashboard */}
         <NavLink to="/dashboard" className={navLinkClass(isCollapsedView)} title="Dashboard">
@@ -179,8 +177,7 @@ function Layout({ children }) {
           </NavLink>
         )}
 
-        {/* ─── 2. GRUP MASTER INVENTARIS BMN ─── */}
-        <SectionHeader label="Inventaris BMN" />
+        <SectionHeader label="Inventaris BMN" isCollapsedView={isCollapsedView} />
 
         {/* Master Barang BMN (Dropdown: Umum & Kendaraan) */}
         {isCollapsedView ? (
@@ -246,9 +243,8 @@ function Layout({ children }) {
           </NavLink>
         )}
 
-        {/* ─── 3. GRUP OPERASIONAL & LAYANAN ─── */}
-        {!isStaf && !isPimpinan && <SectionHeader label="Layanan Operasional" />}
-        {isPimpinan && <SectionHeader label="Pusat Pengesahan & TTE" />}
+        {!isStaf && !isPimpinan && <SectionHeader label="Layanan Operasional" isCollapsedView={isCollapsedView} />}
+        {isPimpinan && <SectionHeader label="Pusat Pengesahan & TTE" isCollapsedView={isCollapsedView} />}
 
         {/* Persetujuan (Approval) */}
         {(isAdmin || isOperator || isPimpinan) && (
@@ -425,7 +421,7 @@ function Layout({ children }) {
         )}
 
         {/* ─── 4. GRUP AKUNTANSI & KEPATUHAN ─── */}
-        <SectionHeader label={isStaf ? 'Usulan Aset' : 'Akuntansi & Laporan'} />
+        <SectionHeader label={isStaf ? 'Usulan Aset' : 'Akuntansi & Laporan'} isCollapsedView={isCollapsedView} />
 
         {/* Penghapusan BMN */}
         <NavLink to="/penghapusan" className={navLinkClass(isCollapsedView)} title="Penghapusan BMN">
@@ -460,7 +456,7 @@ function Layout({ children }) {
         {/* ─── 5. GRUP ADMINISTRASI & SISTEM ─── */}
         {(isAdmin || isOperator || isPimpinan) && (
           <>
-            <SectionHeader label={isPimpinan ? 'Pengawasan & Audit' : 'Administrasi & Sistem'} />
+            <SectionHeader label={isPimpinan ? 'Pengawasan & Audit' : 'Administrasi & Sistem'} isCollapsedView={isCollapsedView} />
 
             {/* Data Pegawai */}
             {(isAdmin || isOperator) && (
@@ -530,7 +526,7 @@ function Layout({ children }) {
               </button>
             </div>
 
-            <NavContent isCollapsedView={false} />
+            {renderNavContent(false)}
 
             <div className="p-4 border-t border-white/10">
               <button
@@ -578,7 +574,7 @@ function Layout({ children }) {
         </div>
 
         {/* Navigation */}
-        <NavContent isCollapsedView={collapsed} />
+        {renderNavContent(collapsed)}
 
         {/* Footer Logout */}
         <div className={`p-4 border-t border-white/10 ${collapsed ? 'px-2' : 'px-4'}`}>
@@ -637,7 +633,7 @@ function Layout({ children }) {
               >
                 <Bell size={18} />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-rose-600 text-white font-mono font-black text-[10px] rounded-full flex items-center justify-center px-1 border-2 border-white shadow-xs animate-pulse">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-rose-600 text-white font-mono font-bold text-[10px] rounded-full flex items-center justify-center px-1 border-2 border-white shadow-xs">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
@@ -656,7 +652,7 @@ function Layout({ children }) {
                         <Bell size={16} className="text-amber-400" />
                         <h4 className="font-bold text-xs">Pusat Notifikasi BMN</h4>
                         {unreadCount > 0 && (
-                          <span className="bg-rose-600 text-white text-[10px] font-bold px-2 py-0.2 rounded-full">
+                          <span className="bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                             {unreadCount} Baru
                           </span>
                         )}
@@ -752,7 +748,7 @@ function Layout({ children }) {
               className="flex items-center gap-2.5 p-1 sm:px-2.5 sm:py-1 rounded-xl hover:bg-gray-100 text-left cursor-pointer group"
               title="Buka Profil Kedinasan"
             >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-navy to-navy-light border border-gold/40 flex items-center justify-center text-white font-bold text-xs shrink-0 overflow-hidden shadow-xs">
+              <div className="w-8 h-8 rounded-full bg-linear-to-br from-navy to-navy-light border border-gold/40 flex items-center justify-center text-white font-bold text-xs shrink-0 overflow-hidden shadow-xs">
                 {user?.photo_url ? (
                   <img src={user.photo_url} alt={user.name} className="w-full h-full object-cover" />
                 ) : (

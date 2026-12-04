@@ -1,68 +1,16 @@
-import { useState, useRef, useEffect } from 'react'
-import { X, Camera, Image, CheckCircle, AlertCircle, RefreshCw, QrCode } from 'lucide-react'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { X, Camera, AlertCircle, QrCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
   const [hasCamera, setHasCamera] = useState(true)
   const [cameraError, setCameraError] = useState('')
-  const [isScanning, setIsScanning] = useState(false)
   const [manualCode, setManualCode] = useState('')
   const videoRef = useRef(null)
-  const canvasRef = useRef(null)
   const streamRef = useRef(null)
   const intervalRef = useRef(null)
 
-  useEffect(() => {
-    if (isOpen) {
-      startCamera()
-    } else {
-      stopCamera()
-    }
-
-    return () => {
-      stopCamera()
-    }
-  }, [isOpen])
-
-  async function startCamera() {
-    setCameraError('')
-    setIsScanning(true)
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
-      })
-      streamRef.current = stream
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        videoRef.current.play()
-      }
-
-      // Check for native BarcodeDetector
-      if ('BarcodeDetector' in window) {
-        const barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] })
-        intervalRef.current = setInterval(async () => {
-          if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-            try {
-              const barcodes = await barcodeDetector.detect(videoRef.current)
-              if (barcodes.length > 0) {
-                handleDetect(barcodes[0].rawValue)
-              }
-            } catch (err) {
-              // frame detection pass
-            }
-          }
-        }, 400)
-      }
-    } catch (err) {
-      console.warn('Kamera tidak dapat diakses', err)
-      setHasCamera(false)
-      setCameraError('Kamera tidak tersedia atau izin akses ditolak. Anda dapat memasukkan kode secara manual.')
-    }
-  }
-
-  function stopCamera() {
-    setIsScanning(false)
+  const stopCamera = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current)
       intervalRef.current = null
@@ -71,9 +19,9 @@ function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
       streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
-  }
+  }, [])
 
-  function handleDetect(rawValue) {
+  const handleDetect = useCallback((rawValue) => {
     stopCamera()
     let extractedCode = String(rawValue || '').trim()
     try {
@@ -82,11 +30,64 @@ function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
       else if (parsed.sakti) extractedCode = parsed.sakti
       else if (parsed.kode) extractedCode = parsed.kode
       else if (parsed.itemCode) extractedCode = parsed.itemCode
-    } catch (e) {
+    } catch {
       // raw string, e.g. "3050201003" or "3050201003-1578"
     }
     onScanSuccess(extractedCode)
-  }
+  }, [onScanSuccess, stopCamera])
+
+  useEffect(() => {
+    if (!isOpen) {
+      stopCamera()
+      return
+    }
+
+    let cancelled = false
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+        })
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+        setCameraError('')
+        streamRef.current = stream
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          videoRef.current.play()
+        }
+
+        if ('BarcodeDetector' in window) {
+          const barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] })
+          intervalRef.current = setInterval(async () => {
+            if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
+              try {
+                const barcodes = await barcodeDetector.detect(videoRef.current)
+                if (barcodes.length > 0) {
+                  handleDetect(barcodes[0].rawValue)
+                }
+              } catch {
+                // ignore single-frame decode errors
+              }
+            }
+          }, 400)
+        }
+      } catch {
+        if (!cancelled) {
+          setHasCamera(false)
+          setCameraError('Kamera tidak tersedia atau izin akses ditolak. Anda dapat memasukkan kode secara manual.')
+        }
+      }
+    }
+
+    initCamera()
+    return () => {
+      cancelled = true
+      stopCamera()
+    }
+  }, [isOpen, handleDetect, stopCamera])
 
   function handleManualSubmit(e) {
     e.preventDefault()

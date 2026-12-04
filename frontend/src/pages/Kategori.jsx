@@ -3,7 +3,6 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import Pagination, { paginateList } from '@/components/ui/Pagination'
 import {
   Plus, Pencil, Trash2, Building2, Car, Laptop, Armchair, Package, X, ShieldAlert, Tag,
@@ -57,7 +56,7 @@ function Kategori() {
       setLoading(true)
       const response = await api.get(API_URL)
       setKategoriList(response.data)
-    } catch (err) {
+    } catch {
       setError('Gagal memuat data kategori')
     } finally {
       setLoading(false)

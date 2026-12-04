@@ -20,21 +20,17 @@ import {
   Check,
   X,
   Wrench,
-  User,
-  DollarSign,
   Info,
   Car,
-  Printer,
   Filter,
   Eye,
   QrCode,
   Download,
   Camera,
-  Image,
   Building2,
 } from 'lucide-react'
 import QRCode from 'qrcode'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { API_BASE_URL } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { showAlert, showToast } from '../lib/alerts'
@@ -285,33 +281,14 @@ function Approval() {
   const isPimpinan = user?.role === 'pimpinan'
   const isAdmin = user?.role === 'admin'
 
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const tabQuery = searchParams.get('tab')
-  const [activeTab, setActiveTab] = useState(
-    tabQuery === 'mutasi' || tabQuery === 'wasrik' ? tabQuery : 'servis'
-  )
-
-  useEffect(() => {
-    const currentTab = searchParams.get('tab')
-    if (currentTab === 'servis' || currentTab === 'mutasi' || currentTab === 'wasrik') {
-      setActiveTab(currentTab)
-    } else if (!currentTab) {
-      setActiveTab('servis')
-    }
-  }, [searchParams])
+  const activeTab = tabQuery === 'mutasi' || tabQuery === 'wasrik' ? tabQuery : 'servis'
 
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('semua')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 10
-
-  function handleTabChange(tabKey) {
-    setActiveTab(tabKey)
-    setSearchParams({ tab: tabKey })
-    setSearch('')
-    setFilterStatus('semua')
-    setCurrentPage(1)
-  }
   const [servisList, setServisList] = useState([])
   const [mutasiList, setMutasiList] = useState([])
   const [wasrikList, setWasrikList] = useState([])
@@ -2053,7 +2030,7 @@ function Approval() {
                       }`}
                       title="Format tanda tangan langsung (basah / manual)"
                     >
-                      <span>✍️</span> TTD Langsung
+                      TTD Langsung
                     </button>
                     <button
                       type="button"
@@ -2266,7 +2243,7 @@ function Approval() {
                       }`}
                       title="Format tanda tangan langsung (basah / manual)"
                     >
-                      <span>✍️</span> TTD Langsung
+                      TTD Langsung
                     </button>
                     <button
                       type="button"
@@ -2521,7 +2498,7 @@ function Approval() {
                       }`}
                       title="Format tanda tangan langsung (basah / manual)"
                     >
-                      <span>✍️</span> TTD Langsung
+                      TTD Langsung
                     </button>
                     <button
                       type="button"

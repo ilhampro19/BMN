@@ -51,7 +51,7 @@ function Penyusutan() {
       ])
       setRiwayat(penyusutanRes.data)
       setItemList(itemRes.data)
-    } catch (err) {
+    } catch {
       setError('Gagal memuat data penyusutan')
     } finally {
       setLoading(false)
@@ -69,7 +69,7 @@ function Penyusutan() {
 
     setCalculating(true)
     try {
-      const res = await api.post(PENYUSUTAN_API, {
+      await api.post(PENYUSUTAN_API, {
         item: selectedItem,
         tahun: Number(selectedTahun),
       })
@@ -121,8 +121,8 @@ function Penyusutan() {
                   return {
                     value: item._id || item.id,
                     label: isVeh
-                      ? `🚗 ${item.itemName} [${item.nomor_polisi || 'Plat Dinas'}] (${item.itemCode})`
-                      : `💻 ${item.itemName} (${item.itemCode})`,
+                      ? `${item.itemName} [${item.nomor_polisi || 'Plat Dinas'}] (${item.itemCode})`
+                      : `${item.itemName} (${item.itemCode})`,
                   }
                 })}
                 placeholder="Pilih barang atau kendaraan..."

@@ -113,24 +113,6 @@ function parseMasterBMNRow(row, headers, kategoriMap) {
   }
 }
 
-/** Parse format CSV template internal (format lama) */
-function parseCSVRow(row, headers, keyMap) {
-  const itemObj = {}
-  headers.forEach((h, idx) => {
-    const val = row[idx] !== undefined ? String(row[idx]).trim() : ''
-    itemObj[h] = val
-  })
-
-  if (itemObj.kelengkapan_standar && typeof itemObj.kelengkapan_standar === 'string') {
-    itemObj.kelengkapan_standar = itemObj.kelengkapan_standar
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  }
-
-  return itemObj
-}
-
 function ImportExcelModal({ isOpen, onClose, onSuccess, activeTab = 'umum', kategoriList = [] }) {
   const [parsedItems, setParsedItems] = useState([])
   const [fileName, setFileName] = useState('')
@@ -344,7 +326,6 @@ function ImportExcelModal({ isOpen, onClose, onSuccess, activeTab = 'umum', kate
           setIsMasterFormat(true)
           const items = []
           dataRows.forEach((row) => {
-            const jenisBMN = String(row[headers.map(h => String(h).toLowerCase()).indexOf('jenis bmn')] ?? '').toUpperCase()
             const kodeBarang = String(row[headers.map(h => String(h).toLowerCase()).indexOf('kode barang')] ?? '').trim()
             const namaBarang = String(row[headers.map(h => String(h).toLowerCase()).indexOf('nama barang')] ?? '').trim()
 
@@ -364,7 +345,7 @@ function ImportExcelModal({ isOpen, onClose, onSuccess, activeTab = 'umum', kate
           setIsMasterFormat(false)
           processStandardRows(headers, dataRows)
         }
-      } catch (err) {
+      } catch {
         setError('Gagal memproses file Excel. Pastikan format file valid.')
       }
     }
@@ -433,7 +414,7 @@ function ImportExcelModal({ isOpen, onClose, onSuccess, activeTab = 'umum', kate
         setIsMasterFormat(false)
         processStandardRows(rawHeaders, dataRows)
       }
-    } catch (err) {
+    } catch {
       setError('Gagal memproses format file CSV.')
     }
   }

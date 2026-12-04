@@ -3,7 +3,7 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import SearchableSelect from '@/components/ui/SearchableSelect'
-import { Printer, Building2, MapPin, Search, CheckCircle2, AlertTriangle, AlertOctagon, Download } from 'lucide-react'
+import { Printer, Building2, Search, Download } from 'lucide-react'
 import { API_BASE_URL } from '../lib/api'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 import { UNIT_KERJA_OPTIONS, RUANGAN_GEDUNG_ITJEN } from '../lib/constants'
@@ -12,32 +12,22 @@ const ITEM_API = `${API_BASE_URL}/item`
 
 function KIR() {
   const [items, setItems] = useState([])
-  const [loading, setLoading] = useState(true)
   const [selectedUnit, setSelectedUnit] = useState('Semua Unit Kerja')
   const [selectedRoom, setSelectedRoom] = useState(RUANGAN_GEDUNG_ITJEN[0])
   const [filterTipe, setFilterTipe] = useState('terikat_ruangan')
   const [search, setSearch] = useState('')
 
   useEffect(() => {
+    async function fetchItems() {
+      try {
+        const res = await api.get(ITEM_API)
+        setItems(res.data)
+      } catch (err) {
+        console.error('Gagal memuat data KIR', err)
+      }
+    }
     fetchItems()
   }, [])
-
-  async function fetchItems() {
-    try {
-      setLoading(true)
-      const res = await api.get(ITEM_API)
-      setItems(res.data)
-      // Default pilih ruangan pertama jika ada
-      const rooms = [...new Set(res.data.map((i) => i.lokasi_ruangan).filter(Boolean))]
-      if (rooms.length > 0 && !selectedRoom) {
-        setSelectedRoom(rooms[0])
-      }
-    } catch (err) {
-      console.error('Gagal memuat data KIR', err)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   // Daftar ruangan resmi dan unik dari data (kecuali lokasi mobile/pool)
   const availableRooms = [
@@ -199,7 +189,7 @@ function KIR() {
         {/* INFO SCOPE KIR */}
         <div className="mb-6 p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900">
           <div className="flex items-center gap-2">
-            <span className="text-base">🏢</span>
+            <Building2 size={16} className="shrink-0 text-blue-700" />
             <span>
               <strong>Ketentuan KIR:</strong> Lembar KIR mencatat BMN yang <strong>Terikat Ruangan (Stasioner)</strong> seperti mebel, meja, lemari, &amp; AC. Aset bergerak (laptop/pegawai) dicatat melalui SIPB / daftar pemegang aset.
             </span>
@@ -209,7 +199,7 @@ function KIR() {
               value={filterTipe}
               onChange={(val) => setFilterTipe(val)}
               options={[
-                { value: 'terikat_ruangan', label: '🏢 Khusus Terikat Ruangan' },
+                { value: 'terikat_ruangan', label: 'Khusus Terikat Ruangan' },
                 { value: 'semua', label: 'Semua (Termasuk Mobile)' },
               ]}
               placeholder="Cakupan KIR..."

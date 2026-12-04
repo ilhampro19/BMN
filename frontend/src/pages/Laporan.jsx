@@ -3,25 +3,17 @@ import api from '../lib/api'
 import Layout from '../components/Layout'
 import { Button } from '@/components/ui/button'
 import { showToast } from '../lib/alerts'
-import { useAuth } from '../context/AuthContext'
 import logoKemendagri from '../assets/logo-kemendagri.jpeg'
 import {
   FileSpreadsheet,
   Printer,
-  Calendar,
   Layers,
-  Building2,
   TrendingUp,
-  Download,
-  Filter,
-  CheckCircle,
-  AlertTriangle,
   Flame,
   Search,
 } from 'lucide-react'
 
 export default function Laporan() {
-  const { user } = useAuth()
   const [activeTab, setActiveTab] = useState('lkb') // 'lkb' | 'bi' | 'mutasi'
   const [loading, setLoading] = useState(true)
 
@@ -36,30 +28,30 @@ export default function Laporan() {
   const [searchBi, setSearchBi] = useState('')
 
   useEffect(() => {
-    fetchLaporan()
-  }, [activeTab, tahunMutasi, semesterMutasi])
-
-  async function fetchLaporan() {
-    try {
-      setLoading(true)
-      if (activeTab === 'lkb') {
-        const res = await api.get('/laporan/lkb')
-        setLkbData(res.data)
-      } else if (activeTab === 'bi') {
-        const res = await api.get('/laporan/buku-inventaris')
-        setBiData(res.data)
-      } else if (activeTab === 'mutasi') {
-        const res = await api.get('/laporan/mutasi-periode', {
-          params: { tahun: tahunMutasi, semester: semesterMutasi },
-        })
-        setMutasiData(res.data)
+    let active = true
+    async function load() {
+      try {
+        if (activeTab === 'lkb') {
+          const res = await api.get('/laporan/lkb')
+          if (active) setLkbData(res.data)
+        } else if (activeTab === 'bi') {
+          const res = await api.get('/laporan/buku-inventaris')
+          if (active) setBiData(res.data)
+        } else if (activeTab === 'mutasi') {
+          const res = await api.get('/laporan/mutasi-periode', {
+            params: { tahun: tahunMutasi, semester: semesterMutasi },
+          })
+          if (active) setMutasiData(res.data)
+        }
+      } catch {
+        if (active) showToast.error('Gagal Memuat Laporan', 'Tidak dapat mengambil data laporan resmi.')
+      } finally {
+        if (active) setLoading(false)
       }
-    } catch (err) {
-      showToast.error('Gagal Memuat Laporan', 'Tidak dapat mengambil data laporan resmi.')
-    } finally {
-      setLoading(false)
     }
-  }
+    load()
+    return () => { active = false }
+  }, [activeTab, tahunMutasi, semesterMutasi])
 
   function handlePrint() {
     window.print()

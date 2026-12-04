@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   Wrench,
   ArrowUpRight,
-  TrendingUp,
   LayoutDashboard,
   Calendar
 } from 'lucide-react'
@@ -39,30 +38,31 @@ function Dashboard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetchItems()
-  }, [])
-
-  async function fetchItems() {
-    try {
-      setLoading(true)
-      const [resItems, resAlerts, resHapus, resOpname] = await Promise.all([
-        api.get(ITEM_API),
-        api.get('/jadwal-pemeliharaan/alerts').catch(() => ({ data: null })),
-        api.get('/penghapusan').catch(() => ({ data: [] })),
-        api.get('/stock-opname').catch(() => ({ data: [] })),
-      ])
-      setItems(resItems.data)
-      setAlerts(resAlerts?.data || null)
-      const pendingHapus = resHapus.data?.filter((h) => h.status !== 'selesai_dihapus')?.length || 0
-      setPendingPenghapusan(pendingHapus)
-      const opnameBerlangsung = resOpname.data?.find((o) => o.status === 'berlangsung')
-      setActiveOpname(opnameBerlangsung || null)
-    } catch (err) {
-      console.error('Gagal mengambil data dashboard', err)
-    } finally {
-      setLoading(false)
+    let active = true
+    async function fetchItems() {
+      try {
+        const [resItems, resAlerts, resHapus, resOpname] = await Promise.all([
+          api.get(ITEM_API),
+          api.get('/jadwal-pemeliharaan/alerts').catch(() => ({ data: null })),
+          api.get('/penghapusan').catch(() => ({ data: [] })),
+          api.get('/stock-opname').catch(() => ({ data: [] })),
+        ])
+        if (!active) return
+        setItems(resItems.data)
+        setAlerts(resAlerts?.data || null)
+        const pendingHapus = resHapus.data?.filter((h) => h.status !== 'selesai_dihapus')?.length || 0
+        setPendingPenghapusan(pendingHapus)
+        const opnameBerlangsung = resOpname.data?.find((o) => o.status === 'berlangsung')
+        setActiveOpname(opnameBerlangsung || null)
+      } catch (err) {
+        console.error('Gagal mengambil data dashboard', err)
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-  }
+    fetchItems()
+    return () => { active = false }
+  }, [])
 
   function formatRupiah(num) {
     if (num >= 1_000_000_000) {
@@ -146,10 +146,8 @@ function Dashboard() {
     }))
 
   const asetTerbaru = items.slice(0, 6)
-  const isPimpinan = user?.role === 'pimpinan'
   const isStaf = user?.role === 'staf'
 
-  // Format tanggal gaya jurnal/majalah
   const todayFormatted = new Date().toLocaleDateString('id-ID', {
     weekday: 'long',
     day: 'numeric',
@@ -286,20 +284,16 @@ function Dashboard() {
           </div>
         )}
 
-        {/* ─── MAGAZINE STAT BENTO GRID (Responsive: 1-2 col Mobile, 3 col Tablet, 5 col Laptop/TV) ─── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 2xl:gap-6">
           {statCards.map((card) => {
             const Icon = card.icon
             return (
               <div
                 key={card.label}
-                className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-gray-200/80 transition-all hover:shadow-md hover:border-navy/30 hover:-translate-y-0.5 group"
+                className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-gray-200/80"
               >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-navy/5 text-navy group-hover:bg-navy group-hover:text-white transition-colors flex items-center justify-center">
-                    <Icon size={19} />
-                  </div>
-                  <span className="text-[10px] font-mono font-semibold text-gray-400">BMN</span>
+                <div className="w-10 h-10 rounded-xl bg-navy/5 text-navy flex items-center justify-center mb-3">
+                  <Icon size={19} />
                 </div>
                 <p className="text-xs font-semibold text-gray-500 line-clamp-1">{card.label}</p>
                 <h3 className="text-xl sm:text-2xl font-bold text-navy mt-1 tracking-tight">
@@ -490,11 +484,9 @@ function Dashboard() {
               </div>
             </div>
 
-            {/* Peminjaman Wasrik Card (Dark Magazine Accent) */}
             {!isStaf && (
-              <div className="bg-gradient-to-br from-navy via-[#1b2a4e] to-slate-900 text-white rounded-2xl p-6 shadow-md relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-                <div className="relative z-10 space-y-3">
+              <div className="bg-linear-to-br from-navy via-[#1b2a4e] to-slate-900 text-white rounded-2xl p-6 shadow-sm">
+                <div className="space-y-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-amber-400">
                       <Laptop size={16} />

@@ -16,14 +16,11 @@ import {
   FileSpreadsheet,
   Building2,
   UserCheck,
-  Briefcase,
   Mail,
   Phone,
-  CheckCircle2,
   AlertCircle,
   X,
   ShieldCheck,
-  UserX,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
@@ -48,7 +45,6 @@ const emptyForm = {
 export default function Pegawai() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
-  const isOperator = user?.role === 'operator'
   const isPimpinan = user?.role === 'pimpinan'
   const isStaf = user?.role === 'staf'
 
@@ -80,7 +76,7 @@ export default function Pegawai() {
       setLoading(true)
       const res = await api.get(PEGAWAI_API)
       setPegawaiList(res.data)
-    } catch (err) {
+    } catch {
       setError('Gagal memuat data pegawai.')
       showToast.error('Gagal Memuat Data', 'Tidak dapat mengambil daftar pegawai.')
     } finally {
@@ -366,10 +362,10 @@ export default function Pegawai() {
             }}
             options={[
               { value: 'Semua Status', label: 'Semua Status' },
-              { value: 'PNS', label: '🟢 PNS / ASN' },
-              { value: 'PPPK', label: '🔵 PPPK' },
-              { value: 'PTT / Non-ASN', label: '🟡 PTT / Non-ASN' },
-              { value: 'Driver / Pengemudi', label: '🚗 Driver / Pengemudi' },
+              { value: 'PNS', label: 'PNS / ASN' },
+              { value: 'PPPK', label: 'PPPK' },
+              { value: 'PTT / Non-ASN', label: 'PTT / Non-ASN' },
+              { value: 'Driver / Pengemudi', label: 'Driver / Pengemudi' },
             ]}
             placeholder="Filter Status..."
           />
@@ -631,10 +627,10 @@ export default function Pegawai() {
                       value={form.status}
                       onChange={(val) => setForm({ ...form, status: val })}
                       options={[
-                        { value: 'PNS', label: '🟢 PNS / ASN' },
-                        { value: 'PPPK', label: '🔵 PPPK' },
-                        { value: 'PTT / Non-ASN', label: '🟡 PTT / Non-ASN' },
-                        { value: 'Driver / Pengemudi', label: '🚗 Driver / Pengemudi' },
+                        { value: 'PNS', label: 'PNS / ASN' },
+                        { value: 'PPPK', label: 'PPPK' },
+                        { value: 'PTT / Non-ASN', label: 'PTT / Non-ASN' },
+                        { value: 'Driver / Pengemudi', label: 'Driver / Pengemudi' },
                       ]}
                       placeholder="Pilih Status..."
                       required

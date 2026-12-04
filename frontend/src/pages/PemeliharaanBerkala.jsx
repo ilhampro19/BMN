@@ -13,15 +13,12 @@ import {
   CheckCircle,
   Plus,
   AlertTriangle,
-  Clock,
   Wrench,
   ShieldAlert,
   Search,
   Check,
   Calendar,
   X,
-  FileText,
-  BadgeAlert,
   Trash2,
 } from 'lucide-react'
 
@@ -69,13 +66,22 @@ export default function PemeliharaanBerkala() {
     return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
   }
 
+  function calcNextDate(startDate, intervalMonths) {
+    if (!startDate || !intervalMonths) return ''
+    const d = new Date(startDate)
+    if (Number.isNaN(d.getTime())) return ''
+    d.setMonth(d.getMonth() + Number(intervalMonths))
+    return d.toISOString().split('T')[0]
+  }
+
   // Form State
+  const todayStr = new Date().toISOString().split('T')[0]
   const [formData, setFormData] = useState({
     item_id: '',
     jenis_pemeliharaan: '',
     interval_bulan: 6,
-    tanggal_terakhir: new Date().toISOString().split('T')[0],
-    tanggal_berikutnya: '',
+    tanggal_terakhir: todayStr,
+    tanggal_berikutnya: calcNextDate(todayStr, 6),
     penanggung_jawab: '',
     keterangan: '',
   })
@@ -101,15 +107,6 @@ export default function PemeliharaanBerkala() {
     fetchData()
   }, [])
 
-  // Auto calculate tanggal_berikutnya based on interval
-  useEffect(() => {
-    if (formData.tanggal_terakhir && formData.interval_bulan) {
-      const d = new Date(formData.tanggal_terakhir)
-      d.setMonth(d.getMonth() + Number(formData.interval_bulan))
-      setFormData((prev) => ({ ...prev, tanggal_berikutnya: d.toISOString().split('T')[0] }))
-    }
-  }, [formData.tanggal_terakhir, formData.interval_bulan])
-
   async function fetchData() {
     try {
       setLoading(true)
@@ -124,7 +121,7 @@ export default function PemeliharaanBerkala() {
         resItems.data.filter((i) => i.nomor_polisi && i.status_penggunaan !== 'dihapuskan')
       )
       setAlertsSummary(resAlerts.data)
-    } catch (err) {
+    } catch {
       showToast.error('Gagal Memuat Data', 'Tidak dapat mengambil jadwal pemeliharaan.')
     } finally {
       setLoading(false)
@@ -612,11 +609,13 @@ export default function PemeliharaanBerkala() {
                     const defaultJenis = isVeh
                       ? JENIS_PEMELIHARAAN_KENDARAAN[0].value
                       : JENIS_PEMELIHARAAN_UMUM[0].value
+                    const nextInterval = isVeh ? 3 : 6
                     setFormData({
                       ...formData,
                       item_id: val,
                       jenis_pemeliharaan: defaultJenis,
-                      interval_bulan: isVeh ? 3 : 6,
+                      interval_bulan: nextInterval,
+                      tanggal_berikutnya: calcNextDate(formData.tanggal_terakhir, nextInterval),
                     })
                   }}
                   placeholder="Pilih kendaraan, AC, genset, atau perangkat TIK..."
@@ -644,7 +643,14 @@ export default function PemeliharaanBerkala() {
                     max="60"
                     required
                     value={formData.interval_bulan}
-                    onChange={(e) => setFormData({ ...formData, interval_bulan: e.target.value })}
+                    onChange={(e) => {
+                      const nextInterval = e.target.value
+                      setFormData({
+                        ...formData,
+                        interval_bulan: nextInterval,
+                        tanggal_berikutnya: calcNextDate(formData.tanggal_terakhir, nextInterval) || formData.tanggal_berikutnya,
+                      })
+                    }}
                     className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none"
                   />
                 </div>
@@ -653,7 +659,14 @@ export default function PemeliharaanBerkala() {
                   <input
                     type="date"
                     value={formData.tanggal_terakhir}
-                    onChange={(e) => setFormData({ ...formData, tanggal_terakhir: e.target.value })}
+                    onChange={(e) => {
+                      const nextStart = e.target.value
+                      setFormData({
+                        ...formData,
+                        tanggal_terakhir: nextStart,
+                        tanggal_berikutnya: calcNextDate(nextStart, formData.interval_bulan) || formData.tanggal_berikutnya,
+                      })
+                    }}
                     className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none"
                   />
                 </div>

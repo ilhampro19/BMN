@@ -14,15 +14,10 @@ import {
   XCircle,
   AlertCircle,
   ShieldCheck,
-  User,
-  Building2,
   MapPin,
-  Calendar,
   FileText,
   Search,
   Filter,
-  Check,
-  ArrowRight,
   Info,
   Printer,
   RefreshCw,
@@ -109,7 +104,7 @@ function formatTanggalIndonesia(dateStr) {
   }
 }
 
-export const KATEGORI_SERVIS_BARANG = [
+const KATEGORI_SERVIS_BARANG = [
   { value: 'pemeliharaan_berkala', label: 'Pemeliharaan / Pembersihan Rutin Berkala' },
   { value: 'perbaikan_ringan', label: 'Perbaikan Ringan (Kabel, Tombol, Port, Engsel, Konektor)' },
   { value: 'ganti_sparepart', label: 'Penggantian Suku Cadang / Sparepart (RAM, SSD, Layar, PSU)' },
@@ -122,7 +117,7 @@ export const KATEGORI_SERVIS_BARANG = [
   { value: 'lainnya', label: 'Lainnya (Perbaikan Barang Inventaris)' },
 ]
 
-export const KATEGORI_SERVIS_KENDARAAN = [
+const KATEGORI_SERVIS_KENDARAAN = [
   { value: 'servis_berkala_oli', label: 'Servis Berkala & Ganti Oli Mesin / Filter' },
   { value: 'tuneup_mesin', label: 'Tune-up Mesin & Pembersihan Sistem Injeksi' },
   { value: 'rem_kopling', label: 'Perbaikan Sistem Rem & Kopling' },
@@ -152,7 +147,6 @@ function PengajuanServis() {
   const { user } = useAuth()
   const isStaf = user?.role === 'staf'
   const isOperator = user?.role === 'operator'
-  const isPimpinan = user?.role === 'pimpinan'
   const isAdmin = user?.role === 'admin'
 
   const [servisList, setServisList] = useState([])
@@ -346,7 +340,6 @@ function PengajuanServis() {
   const countDiajukan = servisList.filter((s) => s.status === 'diajukan').length
   const countVerifOperator = servisList.filter((s) => s.status === 'diverifikasi_operator').length
   const countDisetujui = servisList.filter((s) => s.status === 'disetujui_pimpinan' || s.status === 'selesai').length
-  const countDitolak = servisList.filter((s) => s.status.includes('ditolak')).length
 
   function formatRupiah(num) {
     if (!num) return '-'
@@ -943,7 +936,7 @@ function PengajuanServis() {
                           .map((i) => ({
                             value: i.id || i._id,
                             label: i.nomor_polisi
-                              ? `🚗 ${i.itemName} [${i.nomor_polisi}] (${i.itemCode}) - ${i.lokasi_ruangan || i.unit_kerja || 'Kendaraan Dinas'}`
+                              ? `${i.itemName} [${i.nomor_polisi}] (${i.itemCode}) - ${i.lokasi_ruangan || i.unit_kerja || 'Kendaraan Dinas'}`
                               : `${i.itemName} (${i.itemCode}) - ${i.lokasi_ruangan || i.unit_kerja || 'Tanpa Lokasi'}`,
                           }))}
                         placeholder={
